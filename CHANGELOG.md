@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- Speed up `MetDataset` and `MetDataArray` construction. The constructors sort only the coordinates that are not already ascending, and `MetDataArray` no longer deep-copies its input. The data now shares memory with the input unless it needs to be sorted, deduplicated, shifted or wrapped.
+
 ### Fixes
 
 - Make `Sentinel.colocate_flight` compatible with pandas 3.
@@ -18,6 +22,7 @@
 - Read only the necessary model levels in `ERA5ARCO`.
 - Update test workflow and `ChAviation` to use latest ch-aviation files.
 - Speed up `GFSForecast` by downloading only the requested GRIB messages as determined by the `.idx` file, unless `cache_download=True`. In addition, the datalib now downloads four timesteps concurrently.
+- Deprecate the `copy` parameter on `MetDataset` and `MetDataArray`. The constructors now always format the data as with `copy=True`, without copying arrays that are already in the right format.
 
 ## 0.66.1
 
