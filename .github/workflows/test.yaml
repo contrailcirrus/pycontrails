@@ -121,6 +121,8 @@ jobs:
           GRUAN_USERNAME: ${{ secrets.GRUAN_USERNAME }}
           GRUAN_PASSWORD: ${{ secrets.GRUAN_PASSWORD }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          USGS_M2M_USERNAME: ${{ secrets.USGS_M2M_USERNAME }}
+          USGS_M2M_TOKEN: ${{ secrets.USGS_M2M_TOKEN }}
         run: |
           pip check
           make lint
