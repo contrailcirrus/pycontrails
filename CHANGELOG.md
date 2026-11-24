@@ -10,6 +10,12 @@
   - Remove `GRUAN.AVAILABLE`, `AVAILABLE_PRODUCTS_TO_SITES`, `FTP_SERVER`, `FTP_BASE_PATH` and `GRUAN.base_path_site`. Use `GRUAN.available_sites()` to list the sites for each product.
   - Support the products in the file archive: add `IMS-100-GDP.2`, `RS41-GDP.1` and `RS92-EDT.1`, and drop `RS92-GDP.1`, `RS92-PROFILE-BETA.2` and `RS92-PROFILE-BETA.3`.
   - `GRUAN.list_files` now lists only the latest data version of each file.
+- Add `Landsat.colocate_flight`, and add `colocate` to `Landsat` and `Sentinel` to colocate many trajectories at once.
+
+### Breaking changes
+
+- Update the `landsat` datalib to Landsat Collection 2. `Landsat` now takes a product ID and retrieves imagery from the USGS M2M API (free, requires a USGS account) or the requester-pays `gee-public-data-landsat` Google Cloud Storage bucket. Remove support for Collection 1.
+- Use STAC servers instead of BigQuery in `landsat.query`, `landsat.intersect`, `sentinel.query`, and `sentinel.intersect`. Remove the `google-cloud-bigquery` dependency.
 
 ### Fixes
 
