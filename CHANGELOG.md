@@ -11,6 +11,7 @@
 - Vectorize `Fleet.segment_groundspeed`.
 - Remove the `empirical_grid` and `cirium` modules.
 - Run doctests alongside the unit tests via the `make pytest` recipe.
+- Read only the necessary model levels in `ERA5ARCO`.
 
 ## 0.66.1
 

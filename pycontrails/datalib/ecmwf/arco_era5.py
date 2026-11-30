@@ -21,6 +21,8 @@ import datetime
 import hashlib
 from typing import Any, override
 
+import dask
+import numpy as np
 import numpy.typing as npt
 import xarray as xr
 
@@ -109,6 +111,23 @@ def _open_arco_model_level_stores(
     return ds, sp
 
 
+def _bracketing_model_levels(sp: xr.DataArray, target_pl: npt.NDArray[np.floating]) -> slice:
+    """Return the model levels that bracket ``target_pl`` at every surface pressure in ``sp``.
+
+    The top model level is determined by the largest surface pressure and the
+    bottom model level by the smallest.
+    """
+    sp_min, sp_max = dask.compute(sp.min(), sp.max())
+
+    levels = np.arange(1, 138)
+    p_min_sp = mlmod.model_level_pressure(sp_min, levels).values
+    p_max_sp = mlmod.model_level_pressure(sp_max, levels).values
+    top = levels[p_max_sp <= target_pl.min()].max(initial=1)
+    bottom = levels[p_min_sp >= target_pl.max()].min(initial=137)
+
+    return slice(top.item(), bottom.item())
+
+
 def open_arco_era5_model_level_data(
     times: list[datetime.datetime],
     variables: list[met_var.MetVariable],
@@ -140,7 +159,11 @@ def open_arco_era5_model_level_data(
     - `Model Level Walkthrough <https://github.com/google-research/arco-era5/blob/main/docs/1-Model-Levels-Walkthrough.ipynb>`_
     - `Surface Reanalysis Walkthrough <https://github.com/google-research/arco-era5/blob/main/docs/0-Surface-Reanalysis-Walkthrough.ipynb>`_
     """
+    pressure_levels = np.asarray(pressure_levels, dtype=float)
+
     ds, sp = _open_arco_model_level_stores(times, variables)
+    ds = ds.sel(model_level=_bracketing_model_levels(sp, pressure_levels))
+
     out = mlmod.ml_to_pl(ds, pressure_levels, sp=sp)
     return MetDataset(out).data
 
