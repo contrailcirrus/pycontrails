@@ -86,14 +86,18 @@ ensure-pytest-socket:
 		echo -e "$(COLOR_YELLOW)make pytest requires pytest-socket, which is in the dev extras (make dev-install)$(END_COLOR)"; \
 		exit 1)
 
-pytest: ensure-pytest-socket
-	pytest tests/unit --allow-hosts=127.0.0.1,::1
+# Unit tests and module doctests
+# tests/unit must be collected with the doctests because conftest.py marks network doctests
+PYTEST_TARGETS = tests/unit pycontrails --doctest-modules
+
+pytest: ensure-pytest-socket ensure-era5-cached
+	pytest $(PYTEST_TARGETS) --allow-hosts=127.0.0.1,::1
 
 pytest-regenerate-results:
 	pytest tests/unit --regenerate-results
 
 pytest-network:
-	pytest tests/unit --run-network-tests
+	pytest $(PYTEST_TARGETS) --run-network-tests
 
 pytest-cov:
 	pytest \
@@ -104,7 +108,7 @@ pytest-cov:
 		--durations=10 \
 		tests/unit
 
-test: lint mypy pytest doctest nb-test
+test: lint mypy pytest nb-test
 
 profile:
 	python -m cProfile -o $(script).prof $(script)
@@ -140,22 +144,6 @@ main-test-status:
 DOCS_DIR = docs
 DOCS_BUILD_DIR = docs/_build
 
-# Check that numpy 2 is being used
-ensure-numpy-2:
-	[[ $$(python -c 'import numpy as np; print(np.__version__)') == 2.* ]] \
-	|| ( \
-		echo -e "$(COLOR_YELLOW)NumPy 2 required for doctests$(END_COLOR)"; \
-		exit 1)
-
-# Check for GCP credentials
-ensure-gcp-credentials:
-	python -c 'from google.cloud import storage; storage.Client()' \
-		|| ( \
-		echo -e \
-			"$(COLOR_YELLOW)Google application credentials required to run doc tests\n" \
-			"See https://cloud.google.com/docs/authentication/application-default-credentials$(END_COLOR)"; \
-		exit 1)
-
 # Cache common ERA5 data for nb-tests and doctests in DiskCacheStore
 # The ACCF requests match docs/integrations/ACCF.ipynb (run in test-external-models.yaml)
 ensure-era5-cached:
@@ -182,10 +170,6 @@ ensure-era5-cached:
 # Cache ERA5 files to GCP for use in Actions
 cache-era5-gcp: ensure-era5-cached
 	gcloud storage cp -r -n .doc-test-cache/* gs://contrails-301217-unit-test/doc-test-cache/
-
-doctest: ensure-numpy-2 ensure-era5-cached ensure-gcp-credentials
-	pytest --doctest-modules \
-		pycontrails -vv
 
 doc8:
 	pre-commit run doc8 --all-files

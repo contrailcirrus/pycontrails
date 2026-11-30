@@ -10,6 +10,7 @@
 
 - Vectorize `Fleet.segment_groundspeed`.
 - Remove the `empirical_grid` and `cirium` modules.
+- Run doctests alongside the unit tests via the `make pytest` recipe.
 
 ## 0.66.1
 

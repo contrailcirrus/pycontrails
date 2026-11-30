@@ -40,11 +40,25 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+# Doctests that require a network connection, marked network below
+NETWORK_DOCTESTS = {
+    "pycontrails.core.cache.GCPCacheStore.get",
+    "pycontrails.core.cache.GCPCacheStore.put",
+    "pycontrails.datalib.geo_utils.to_ash",
+    "pycontrails.datalib.goes.GOES",
+    "pycontrails.datalib.goes.gcs_goes_path",
+}
+
+
 # Tests marked "network" are skipped unless --run-network-tests is passed
 # This is how xarray does it:
 # https://github.com/pydata/xarray/blob/26e76f663383c7691ab4578c819a2470d0155a57/conftest.py#L108-L111
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Skip tests marked network unless ``--run-network-tests`` is passed."""
+    """Mark network doctests and skip tests marked network unless ``--run-network-tests``."""
+    for item in items:
+        if item.name in NETWORK_DOCTESTS:
+            item.add_marker(pytest.mark.network)
+
     if config.getoption("--run-network-tests"):
         return
     skip_network = pytest.mark.skip(reason="set --run-network-tests to run tests marked network")

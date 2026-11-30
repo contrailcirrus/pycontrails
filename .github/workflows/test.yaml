@@ -85,6 +85,11 @@ jobs:
           gcloud storage cp gs://contrails-301217-ch-aviation/20260318_airline_engine_look_up.csv ${{ env.CH_AVIATION_ROOT_PATH }}
           ls -l ${{ env.CH_AVIATION_ROOT_PATH }}
 
+      - name: pycontrails cache (ERA5 data)
+        run: |
+          mkdir -p ${{ env.PYCONTRAILS_CACHE_DIR }}
+          gcloud storage cp -r gs://contrails-301217-unit-test/doc-test-cache/* ${{ env.PYCONTRAILS_CACHE_DIR }}/
+
       - name: Install make - windows
         if: matrix.os == 'windows-latest'
         run: choco install make

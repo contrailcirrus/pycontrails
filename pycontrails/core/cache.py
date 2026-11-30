@@ -99,7 +99,7 @@ class CacheStore(ABC):
         >>> from pycontrails import DiskCacheStore
         >>> cache = DiskCacheStore(cache_dir="cache", allow_clear=True)
         >>> cache.path("file.nc")
-        'cache/file.nc'
+        'cache...file.nc'
 
         >>> cache.clear()  # cleanup
         """
@@ -309,7 +309,7 @@ class DiskCacheStore(CacheStore):
         >>>
         >>> # returns a path
         >>> disk_cache.get("test/file.md")
-        'cache/test/file.md'
+        'cache...test...file.md'
 
         >>> disk_cache.clear()  # cleanup
         """

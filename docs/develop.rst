@@ -109,7 +109,7 @@ Run type checking with `mypy <https://www.mypy-lang.org/>`__:
 
     $ make mypy
 
-Run unit tests with `pytest <https://docs.pytest.org/en/latest/>`__:
+Run unit tests and doctests with `pytest <https://docs.pytest.org/en/latest/>`__:
 
 .. code-block:: bash
 
@@ -121,13 +121,7 @@ Run notebook validation with `nbval <https://github.com/computationalmodelling/n
 
     $ make nb-test
 
-Run doctests with `pytest <https://docs.pytest.org/en/latest/>`__:
-
-.. code-block:: bash
-
-    $ make doctest
-
-Notebook validation and doctests require `Copernicus Climate Data Store (CDS) credentials <api/pycontrails.datalib.ecmwf.ERA5.html>`__, and doctests additionally require `Google application credentials <https://cloud.google.com/docs/authentication/application-default-credentials>`__. If either are missing, the test suite will issue a warning and exit.
+Unit tests and notebook validation first run ``make ensure-era5-cached``, which downloads the ERA5 data read by the doctests and notebooks. Downloading requires `Copernicus Climate Data Store (CDS) credentials <https://py.contrails.org/api/pycontrails.datalib.ecmwf.ERA5.html>`__. If they are missing, the test suite will issue a warning and exit.
 
 Documentation
 -------------
@@ -252,7 +246,7 @@ To automatically sync the Zotero library with the
 Test
 ~~~~
 
-    All doc tests first ensure ERA5 data is cached locally:
+    Unit tests and notebook tests first ensure ERA5 data is cached locally:
 
     .. code-block:: bash
 
@@ -263,12 +257,6 @@ Run rst linter with `doc8 <https://doc8.readthedocs.io/en/latest/readme.html>`__
 .. code-block:: bash
 
     $ make doc8
-
-Run docstring example tests with `doctest <https://docs.python.org/3/library/doctest.html>`__:
-
-.. code-block:: bash
-
-    $ make doctest
 
 Test notebook examples with `nbval pytest plugin <https://github.com/computationalmodelling/nbval>`__:
 
