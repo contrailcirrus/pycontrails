@@ -409,18 +409,14 @@ class MetBase[X: (xr.Dataset, xr.DataArray)](ABC):
 
         Examples
         --------
-        >>> from pycontrails.datalib.ecmwf import ERA5
-        >>> times = (datetime(2022, 3, 1, 12),  datetime(2022, 3, 1, 13))
-        >>> variables = "air_temperature", "specific_humidity"
-        >>> levels = [200, 300]
-        >>> era5 = ERA5(times, variables, levels)
-        >>> mds = era5.open_metdataset()
+        >>> longitude = range(10)
+        >>> latitude = range(10)
+        >>> level = [200, 300]
+        >>> time = np.datetime64("2022-03-01T12")
+        >>> mds = MetDataset.from_coords(longitude, latitude, level, time)
         >>> mds.indexes["level"].to_numpy()
         array([200., 300.])
 
-        >>> mda = mds["air_temperature"]
-        >>> mda.indexes["level"].to_numpy()
-        array([200., 300.])
         """
         return {k: v.index for k, v in self.data._indexes.items()}  # type: ignore[attr-defined]
 
@@ -1045,19 +1041,20 @@ class MetDataset(MetBase[xr.Dataset]):
 
         Examples
         --------
-        >>> from pycontrails.datalib.ecmwf import ERA5
-        >>> times = "2022-03-01",  "2022-03-01T01"
-        >>> variables = ["air_temperature", "specific_humidity"]
-        >>> levels = [250, 200]
-        >>> era5 = ERA5(time=times, variables=variables, pressure_levels=levels)
-        >>> met = era5.open_metdataset()
+        >>> longitude = np.arange(0, 10, 0.5)
+        >>> latitude = np.arange(0, 10, 0.5)
+        >>> level = [250, 200]
+        >>> time = [np.datetime64("2022-03-01T00"), np.datetime64("2022-03-01T01")]
+        >>> met = MetDataset.from_coords(longitude, latitude, level, time)
+        >>> met["air_temperature"] = xr.DataArray(np.full(met.shape, 220.0), coords=met.coords)
+        >>> met["specific_humidity"] = xr.DataArray(np.full(met.shape, 1e-4), coords=met.coords)
         >>> met.to_vector(transfer_attrs=False)
-        GeoVectorDataset [6 keys x 4152960 length, 0 attributes]
+        GeoVectorDataset [6 keys x 1600 length, 0 attributes]
             Keys: longitude, latitude, level, time, air_temperature, ..., specific_humidity
             Attributes:
             time                [2022-03-01 00:00:00, 2022-03-01 01:00:00]
-            longitude           [-180.0, 179.75]
-            latitude            [-90.0, 90.0]
+            longitude           [0.0, 9.5]
+            latitude            [0.0, 9.5]
             altitude            [10362.8, 11783.9]
 
         """
