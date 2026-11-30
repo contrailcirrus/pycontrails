@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import functools
 import logging
 import os
 import pathlib
@@ -21,8 +20,12 @@ if TYPE_CHECKING:
     import google.cloud.storage
 
 
-@functools.cache
 def _get_user_cache_dir() -> str:
+    """Return ``PYCONTRAILS_CACHE_DIR`` if set; fallback to the platform cache directory."""
+    if cache_dir := os.getenv("PYCONTRAILS_CACHE_DIR"):
+        return cache_dir
+
+    # Avoid unnecessary import of platformdirs when PYCONTRAILS_CACHE_DIR is set
     try:
         import platformdirs
     except ModuleNotFoundError as e:
@@ -185,8 +188,7 @@ class DiskCacheStore(CacheStore):
         allow_clear: bool = False,
     ) -> None:
         if cache_dir is None:
-            # Avoid unnecessary import of platformdirs (called in _get_user_cache_dir)
-            cache_dir = os.getenv("PYCONTRAILS_CACHE_DIR") or _get_user_cache_dir()
+            cache_dir = _get_user_cache_dir()
 
         # make sure local cache directory exists
         pathlib.Path(cache_dir).mkdir(parents=True, exist_ok=True)

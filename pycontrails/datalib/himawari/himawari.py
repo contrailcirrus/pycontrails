@@ -388,8 +388,9 @@ class Himawari:
         The S3 bucket to use. By default, the bucket is chosen based on the time
         (Himawari-8 before 2022-12-13, Himawari-9 after).
     cachestore : cache.CacheStore | None, optional
-        The cache store to use. By default, a disk cache in the user cache directory
-        is used. If None, data is downloaded directly into memory from S3.
+        The cache store to use. By default, a disk cache under ``PYCONTRAILS_CACHE_DIR``,
+        or the user cache directory if it is not set, is used. If None, data is
+        downloaded directly into memory from S3.
 
     See Also
     --------

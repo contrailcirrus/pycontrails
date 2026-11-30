@@ -147,8 +147,8 @@ class GRUAN:
         GRUAN station identifier. See :attr:`AVAILABLE` for available sites for each product.
     cachestore : cache.CacheStore | None, optional
         Cache store to use for downloaded files. If not provided, a disk cache store
-        will be created in the user cache directory under ``gruan/``. Set to ``None``
-        to disable caching.
+        will be created under ``gruan/`` in ``PYCONTRAILS_CACHE_DIR``, or in the user
+        cache directory if it is not set. Set to ``None`` to disable caching.
 
     Notes
     -----

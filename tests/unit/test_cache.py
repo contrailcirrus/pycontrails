@@ -8,6 +8,7 @@ import pickle
 import random
 from datetime import datetime
 
+import platformdirs
 import pytest
 
 from pycontrails import DiskCacheStore, GCPCacheStore
@@ -33,6 +34,15 @@ class TestDiskCacheStore:
         _cache = DiskCacheStore(cache_dir=pathlib.Path(f"{DISK_CACHE_DIR}/test"))
         assert pathlib.Path(_cache.cache_dir).is_dir()
         assert _cache.cache_dir == str(pathlib.Path(_cache.cache_dir))
+
+    def test_cache_dir_env(self, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+        """Test that PYCONTRAILS_CACHE_DIR sets the default cache directory."""
+        monkeypatch.setenv("PYCONTRAILS_CACHE_DIR", str(tmp_path))
+        assert cache._get_user_cache_dir() == str(tmp_path)
+        assert DiskCacheStore().cache_dir == str(tmp_path)
+
+        monkeypatch.delenv("PYCONTRAILS_CACHE_DIR")
+        assert cache._get_user_cache_dir() == platformdirs.user_cache_dir("pycontrails")
 
     def test_cache_bad_path(self) -> None:
         _cache = DiskCacheStore(cache_dir=f"{DISK_CACHE_DIR}/test")
