@@ -322,3 +322,25 @@ def test_compare_advection_methods() -> None:
     abs_err = np.abs((longitude_new - longitude_old + 180.0) % 360.0 - 180.0)
     assert abs_err.mean() < 0.5
     assert abs_err.max() > 179.0
+
+
+@pytest.mark.parametrize(
+    ("spatial_bbox", "spatial_grid_res"),
+    [
+        ((-180.0, -90.0, 180.0, 90.0), 0.5),
+        ((-12.0, 35.0, 20.0, 60.0), 0.5),
+        ((0.0, 0.0, 10.0, 10.0), 1.0),
+    ],
+)
+def test_domain_surface_area(
+    spatial_bbox: tuple[float, float, float, float], spatial_grid_res: float
+) -> None:
+    """Check the domain surface area against the area of the spherical rectangle."""
+    west, south, east, north = spatial_bbox
+    expected = (
+        constants.radius_earth**2
+        * np.deg2rad(east - west)
+        * (np.sin(np.deg2rad(north)) - np.sin(np.deg2rad(south)))
+    )
+    area = geo.domain_surface_area(spatial_bbox, spatial_grid_res)
+    np.testing.assert_allclose(area, expected, rtol=1e-9)
