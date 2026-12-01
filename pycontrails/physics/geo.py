@@ -1064,8 +1064,10 @@ def domain_surface_area(
     """
     assert spatial_grid_res > 0.01
     west, south, east, north = spatial_bbox
-    longitude = np.arange(west, east + 0.01, spatial_grid_res)
-    latitude = np.arange(south, north + 0.01, spatial_grid_res)
+    # One cell per grid step. `grid_surface_area` gives each longitude a cell of width
+    # `spatial_grid_res` and labels each cell by its north edge.
+    longitude = np.arange(west, east - 0.01, spatial_grid_res)
+    latitude = np.arange(south + spatial_grid_res, north + 0.01, spatial_grid_res)
 
     da_surface_area = grid_surface_area(longitude, latitude)
     return np.nansum(da_surface_area)
