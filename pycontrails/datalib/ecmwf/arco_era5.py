@@ -37,6 +37,7 @@ MODEL_LEVEL_STORE = "gs://gcp-public-data-arco-era5/ar/model-level-1h-0p25deg.za
 # This combined store holds both pressure level and surface data
 # It contains 273 variables (as of Sept 2024)
 COMBINED_STORE = "gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
+STORAGE_OPTIONS = {"token": "anon"}
 
 
 PRESSURE_LEVEL_VARIABLES = [
@@ -87,7 +88,11 @@ def _open_arco_model_level_stores(
     variables: list[met_var.MetVariable],
 ) -> tuple[xr.Dataset, xr.DataArray]:
     """Open slices of the ARCO ERA5 model level Zarr stores."""
-    kw: dict[str, Any] = {"chunks": None, "consolidated": True}  # keep type hint for mypy
+    kw: dict[str, Any] = {
+        "chunks": None,
+        "consolidated": True,
+        "storage_options": STORAGE_OPTIONS,
+    }  # keep type hint for mypy
 
     # This is too slow to open with chunks={} or chunks="auto"
     ds = xr.open_zarr(MODEL_LEVEL_STORE, **kw)
@@ -197,7 +202,9 @@ def open_arco_era5_single_level(
         or that the time requested is outside the available range.
     """
     # This is too slow to open with chunks={} or chunks="auto"
-    ds = xr.open_zarr(COMBINED_STORE, consolidated=True, chunks=None)
+    ds = xr.open_zarr(
+        COMBINED_STORE, consolidated=True, chunks=None, storage_options=STORAGE_OPTIONS
+    )
     names = {
         name: var.short_name
         for var in variables
