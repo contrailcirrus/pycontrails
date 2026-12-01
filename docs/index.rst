@@ -85,7 +85,7 @@ Learn more at `Contrails.org <https://contrails.org>`_.
 
 .. |DOI| image:: https://zenodo.org/badge/617248930.svg
    :alt: DOI
-   :target: https://zenodo.org/badge/latestdoi/617248930
+   :target: https://doi.org/10.5281/zenodo.7775435
 
 .. |Unit test| image:: https://github.com/contrailcirrus/pycontrails/actions/workflows/test.yaml/badge.svg
    :alt: Unit test

@@ -23,7 +23,7 @@ If you use ``pycontrails`` in your work, please cite using the Zenodo DOI:
 
 .. image:: https://zenodo.org/badge/617248930.svg
    :alt: DOI
-   :target: https://zenodo.org/badge/latestdoi/617248930
+   :target: https://doi.org/10.5281/zenodo.7775435
 
 
 References
