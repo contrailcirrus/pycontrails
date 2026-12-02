@@ -1064,6 +1064,10 @@ def domain_surface_area(
     """
     assert spatial_grid_res > 0.01
     west, south, east, north = spatial_bbox
+    if east - west < 2 * spatial_grid_res or north - south < 2 * spatial_grid_res:
+        msg = "spatial_bbox must span at least two grid cells in each direction."
+        raise ValueError(msg)
+
     # One cell per grid step. `grid_surface_area` gives each longitude a cell of width
     # `spatial_grid_res` and labels each cell by its north edge.
     longitude = np.arange(west, east - 0.01, spatial_grid_res)

@@ -344,3 +344,9 @@ def test_domain_surface_area(
     )
     area = geo.domain_surface_area(spatial_bbox, spatial_grid_res)
     np.testing.assert_allclose(area, expected, rtol=1e-9)
+
+
+def test_domain_surface_area_single_cell() -> None:
+    """Check that a bounding box with a single cell raises an error."""
+    with pytest.raises(ValueError, match="at least two grid cells"):
+        geo.domain_surface_area((0.0, 0.0, 0.5, 0.5), 0.5)
