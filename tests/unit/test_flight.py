@@ -306,6 +306,18 @@ def test_flight_length_methods(fl: Flight) -> None:
     assert idx == fl.size - 1
 
 
+@pytest.mark.parametrize("distance", [-1, 0, 100_000, 10**9])
+def test_distance_to_coords_int(fl: Flight, distance: int) -> None:
+    """Check that a Python int distance gives the same result as the equivalent float."""
+    lat, lon, idx = fl.distance_to_coords(distance)
+    lat_f, lon_f, idx_f = fl.distance_to_coords(float(distance))
+
+    np.testing.assert_array_equal(lat, lat_f)
+    np.testing.assert_array_equal(lon, lon_f)
+    assert idx == idx_f
+    assert np.ndim(lat) == np.ndim(lon) == np.ndim(idx) == 0
+
+
 def test_flight_filtering_methods(flight_data: pd.DataFrame, flight_attrs: dict[str, Any]) -> None:
     data = flight_data.copy()
     data.loc[100] = data.loc[101]

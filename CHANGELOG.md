@@ -7,6 +7,7 @@
 - Make `Sentinel.colocate_flight` compatible with pandas 3.
 - Update the `ICON` datalib and the `dwd.ods` module for the new URL scheme of the DWD Open Data Server. DWD [switched off the old URL scheme after 30 November 2026](https://www.dwd.de/DE/leistungen/opendata/neuigkeiten/opendata_september2026_1.html). ICON-EU and ICON-D2 data are now delivered only on ICON's native icosahedral grid, so `ICON` remaps all three domains to a regular latitude-longitude grid.
 - Fix `geo.domain_surface_area`, which counted one extra row and one extra column of grid cells. The area was too large by about 4% for the bounding box `(-12, 35, 20, 60)` and by 0.14% for the whole globe at the default 0.5 degree resolution, so the area-mean contrail properties and radiative forcing in `cocip.output_formats.time_slice_statistics` were too small by the same factor.
+- Fix `Flight.distance_to_coords` raising `AttributeError` when `distance` is a Python `int`. An `int` is now handled like the equivalent `float`.
 
 ### Internals
 
