@@ -1252,7 +1252,7 @@ class Flight(GeoVectorDataset):
         cumulative_lengths = np.insert(cumulative_lengths[:-1], 0, 0)
         seg_idx: np.intp | npt.NDArray[np.intp]
 
-        if isinstance(distance, float):
+        if isinstance(distance, int | float):
             seg_idx = np.argmax(cumulative_lengths > distance)
         else:
             seg_idx = np.argmax(cumulative_lengths > distance.reshape((distance.size, 1)), axis=1)
@@ -1272,7 +1272,7 @@ class Flight(GeoVectorDataset):
         lat = (1 - fx) * lat1 + fx * lat2
         lon = (1 - fx) * lon1 + fx * lon2
 
-        if isinstance(distance, float):
+        if isinstance(distance, int | float):
             if distance < 0:
                 lat = np.nan
                 lon = np.nan

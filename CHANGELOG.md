@@ -6,6 +6,7 @@
 
 - Make `Sentinel.colocate_flight` compatible with pandas 3.
 - Fix `geo.domain_surface_area`, which counted one extra row and one extra column of grid cells. The area was too large by about 4% for the bounding box `(-12, 35, 20, 60)` and by 0.14% for the whole globe at the default 0.5 degree resolution, so the area-mean contrail properties and radiative forcing in `cocip.output_formats.time_slice_statistics` were too small by the same factor.
+- Fix `Flight.distance_to_coords` raising `AttributeError` when `distance` is a Python `int`. An `int` is now handled like the equivalent `float`.
 
 ### Internals
 
