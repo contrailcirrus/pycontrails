@@ -6,6 +6,7 @@
 
 - Make `Sentinel.colocate_flight` compatible with pandas 3.
 - Fix `geo.domain_surface_area`, which counted one extra row and one extra column of grid cells. The area was too large by about 4% for the bounding box `(-12, 35, 20, 60)` and by 0.14% for the whole globe at the default 0.5 degree resolution, so the area-mean contrail properties and radiative forcing in `cocip.output_formats.time_slice_statistics` were too small by the same factor.
+- Fix `Flight.filter_altitude` and `flight.filter_altitude`, which skipped the median filter when the only cruise segment longer than `cruise_threshold` started at the first waypoint. For a flight that starts in cruise, a single 1000 ft altitude spike was smeared into a bump of about 60 ft over 17 waypoints instead of being removed.
 
 ### Internals
 
