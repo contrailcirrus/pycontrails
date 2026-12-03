@@ -1166,6 +1166,21 @@ def test_filter_altitude(kernel_size: int) -> None:
     np.testing.assert_allclose(altitude_cleaned, altitude_flat, atol=20)
 
 
+def test_filter_altitude_cruise_from_first_waypoint() -> None:
+    """Check that the median filter is applied when cruise starts at the first waypoint."""
+
+    time = pd.date_range("2022-01-01T00:00", periods=31, freq="1min").to_numpy()
+    altitude_ft = np.full(31, 35000.0)
+    altitude_ft[15] = 36000.0
+    altitude_cleaned = flight.filter_altitude(time, altitude_ft)
+    np.testing.assert_allclose(altitude_cleaned, 35000.0, atol=1.0)
+
+    # Same result when cruise starts at the second waypoint
+    altitude_ft[0] = 30000.0
+    altitude_cleaned = flight.filter_altitude(time, altitude_ft)
+    np.testing.assert_allclose(altitude_cleaned[15:], 35000.0, atol=1.0)
+
+
 @pytest.mark.filterwarnings("ignore:Time data is not np.datetime64:UserWarning")
 def test_resample_and_fill_two_waypoints() -> None:
     """Confirm that a bug in pycontrails v0.47.2 is fixed.
