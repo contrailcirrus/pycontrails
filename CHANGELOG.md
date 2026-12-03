@@ -13,6 +13,7 @@
 - Remove the `empirical_grid` and `cirium` modules.
 - Run doctests alongside the unit tests via the `make pytest` recipe.
 - Read only the necessary model levels in `ERA5ARCO`.
+- Update test workflow and `ChAviation` to use latest ch-aviation files.
 
 ## 0.66.1
 

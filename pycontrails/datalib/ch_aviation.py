@@ -228,7 +228,7 @@ class ChAviation(Model):
         if not hasattr(self, "aircraft_by_tail_number"):
             fpath = self.params["fleet_database_path"]
             if fpath is None:
-                fpath = _ch_aviation_root_path() / "20260318_fleet_database_processed.csv"
+                fpath = _ch_aviation_root_path() / "20261203_fleet_database_processed.csv"
             if not pathlib.Path(fpath).is_file():
                 raise FileNotFoundError(f"ch-aviation fleet database not found: {fpath}")
 
@@ -241,7 +241,7 @@ class ChAviation(Model):
         if not hasattr(self, "airline_engines"):
             epath = self.params["airline_engine_lookup_path"]
             if epath is None:
-                epath = _ch_aviation_root_path() / "20260318_airline_engine_look_up.csv"
+                epath = _ch_aviation_root_path() / "20261203_airline_engine_look_up.csv"
             if not pathlib.Path(epath).is_file():
                 raise FileNotFoundError(f"ch-aviation airline-aircraft look-up not found: {epath}")
 
@@ -469,10 +469,10 @@ def _load_ch_fleet_database(path: str | pathlib.Path) -> dict[str, AircraftChAvi
         path,
         parse_dates=date_cols,
         date_format="ISO8601",
-        dtype={"Regional Partnership": str, "Lease Remarks": str},
+        dtype={"Regional Partnership": str, "Lease Division": str, "Lease Remarks": str},
     )
 
-    # Defensive, unnecessary with the 20260318_fleet_database_processed.csv data
+    # Defensive, unnecessary with the 20261203_fleet_database_processed.csv data
     if not df["Registration"].is_unique:
         raise ValueError("Duplicate Registration found in fleet database")
     if not df["Hexcode"].dropna().is_unique:
@@ -558,7 +558,7 @@ def _load_airline_engine_look_up_tables(
     }
     df = df.rename(columns=columns)
 
-    # Defensive, unnecessary with the 20260318_airline_engine_look_up.csv data
+    # Defensive, unnecessary with the 20261203_airline_engine_look_up.csv data
     if df.duplicated(subset=["operator_iata", "aircraft_type_icao"]).any():
         raise ValueError("Duplicate (operator_iata, aircraft_type_icao) found in look-up table")
 

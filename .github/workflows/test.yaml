@@ -81,8 +81,8 @@ jobs:
       - name: Download ch-aviation database files
         run: |
           mkdir -p ${{ env.CH_AVIATION_ROOT_PATH }}
-          gcloud storage cp gs://contrails-301217-ch-aviation/20260318_fleet_database_processed.csv ${{ env.CH_AVIATION_ROOT_PATH }}
-          gcloud storage cp gs://contrails-301217-ch-aviation/20260318_airline_engine_look_up.csv ${{ env.CH_AVIATION_ROOT_PATH }}
+          gcloud storage cp gs://contrails-301217-ch-aviation/20261203_fleet_database_processed.csv ${{ env.CH_AVIATION_ROOT_PATH }}
+          gcloud storage cp gs://contrails-301217-ch-aviation/20261203_airline_engine_look_up.csv ${{ env.CH_AVIATION_ROOT_PATH }}
           ls -l ${{ env.CH_AVIATION_ROOT_PATH }}
 
       - name: pycontrails cache (ERA5 data)
