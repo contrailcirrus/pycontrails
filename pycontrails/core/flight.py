@@ -2010,9 +2010,8 @@ def filter_altitude(
     end_idxs = end_idxs[long_mask]
 
     result = np.copy(altitude_ft)
-    if np.any(start_idxs):
-        for i0, i1 in zip(start_idxs, end_idxs, strict=True):
-            result[i0:i1] = altitude_filt[i0:i1]
+    for i0, i1 in zip(start_idxs, end_idxs, strict=True):
+        result[i0:i1] = altitude_filt[i0:i1]
 
     # reapply Savitzky-Golay filter to smooth climb and descent
     return _sg_filter(result, window_length=kernel_size)
