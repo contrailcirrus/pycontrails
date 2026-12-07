@@ -212,7 +212,7 @@ def test_open_metdataset(tmp_path: pathlib.Path) -> None:
         pressure_levels=-1,
         cachestore=cache.DiskCacheStore(cache_dir=str(tmp_path)),
     )
-    rlut = dl.open_metdataset().data["toa_outgoing_longwave_flux"]
+    rlut = dl.open_metdataset().data["toa_outgoing_longwave_flux"].values
     nan = np.isnan(rlut)
     assert 0.0 < nan.mean() < 1.0
     assert np.all(rlut[~nan] > 0.0)
