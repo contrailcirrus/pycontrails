@@ -1,9 +1,8 @@
-"""Tests for the GRUAN datalib module using real FTP, no mocking."""
+"""Tests for the GRUAN datalib module using the live GRUAN file archive."""
 
 from __future__ import annotations
 
-import ftplib
-import functools
+import os
 from collections.abc import Generator
 
 import pytest
@@ -13,41 +12,26 @@ import pycontrails.datalib.gruan
 from pycontrails import DiskCacheStore
 from pycontrails.datalib.gruan import GRUAN, extract_gruan_time
 
-
-@functools.cache
-def _gruan_reachable() -> bool:
-    """Return True if the GRUAN base path exists on the FTP server."""
-    try:
-        with ftplib.FTP(pycontrails.datalib.gruan.FTP_SERVER, timeout=10) as ftp:
-            ftp.login()
-            ftp.cwd(pycontrails.datalib.gruan.FTP_BASE_PATH)
-    except ftplib.all_errors:
-        return False
-    return True
-
-
-@pytest.fixture(autouse=True)
-def _skip_if_gruan_unreachable(request: pytest.FixtureRequest) -> None:
-    """Skip network tests when the GRUAN FTP base path is unreachable."""
-    if request.node.get_closest_marker("network") and not _gruan_reachable():
-        pytest.skip("GRUAN FTP path unreachable")
+requires_account = pytest.mark.skipif(
+    not (os.environ.get("GRUAN_USERNAME") and os.environ.get("GRUAN_PASSWORD")),
+    reason="set GRUAN_USERNAME and GRUAN_PASSWORD to run tests that log in to gruan.org",
+)
 
 
 @pytest.mark.network
 def test_available_sites_live() -> None:
-    """Test live retrieval of available sites.
-
-    If this test fails, the cached AVAILABLE dict in gruan.py may need updating.
-    """
+    """Test live retrieval of available sites."""
     products_sites = GRUAN.available_sites()
-    assert products_sites == GRUAN.AVAILABLE
+    assert set(products_sites) == set(pycontrails.datalib.gruan.PRODUCT_PAGES)
+    assert "LIN" in products_sites["RS92-GDP.2"]
+    assert all(sites for sites in products_sites.values())
 
 
 @pytest.fixture(scope="module")
 def gruan() -> GRUAN:
     """Create a GRUAN instance for testing.
 
-    The module scope aims to avoid reconnecting to FTP server for each test.
+    The module scope aims to avoid logging in to the GRUAN website for each test.
     """
     return GRUAN(product="RS92-GDP.2", site="LIN", cachestore=None)
 
@@ -70,33 +54,22 @@ def test_gruan_repr(gruan: GRUAN) -> None:
 
 
 @pytest.mark.network
-def test_ftp_reuse(gruan: GRUAN) -> None:
-    """Test that FTP connection is reused."""
-    ftp1 = gruan._connect()
-    ftp2 = gruan._connect()
-    assert ftp1 is ftp2
-    assert ftp1.pwd() == "/"
-
-
-@pytest.mark.network
-def test_available_products_live(gruan: GRUAN) -> None:
-    """Test live retrieval of available products."""
-    base_path = "/pub/data/gruan/processing/level2"
-
-    ftp = gruan._connect()
-    ftp.cwd(base_path)
-    products = ftp.nlst()
-    expected = {"RS41-EDT", "RS-11G-GDP", "RS92-GDP", "RS92-PROFILE-BETA"}
-    # exclude files with dots (readme.txt etc)
-    assert {p for p in products if "." not in p} == expected
-
-
-@pytest.mark.network
 def test_years(gruan: GRUAN) -> None:
     """Test available years retrieval."""
     years = gruan.years()
-    # For this site/product, data is available 2005-2021
-    assert years == list(range(2005, 2022))
+    # For this site/product, data is available 2004-2024
+    assert years == list(range(2004, 2025))
+
+
+@pytest.mark.network
+def test_years_combines_systems(gruan: GRUAN) -> None:
+    """Test that a site with several measurement systems lists all of them."""
+    bar = GRUAN(product="RS92-GDP.2", site="BAR", cachestore=None)
+    bar._archive = gruan._archive  # reuse the cached listings
+    assert bar._system_folders() == [
+        "products/RS92-GDP.2/BAR-RS-01",
+        "products/RS92-GDP.2/BAR-RS-02",
+    ]
 
 
 @pytest.mark.network
@@ -114,8 +87,41 @@ def test_list_files_and_extract_time(gruan: GRUAN) -> None:
 
 
 @pytest.mark.network
+def test_list_files_latest_version(gruan: GRUAN) -> None:
+    """Test that superseded data versions are not listed."""
+    files = gruan.list_files(2016)
+    assert "LIN-RS-01_2_RS92-GDP_002_20160101T060000_1-000-002.nc" in files
+    assert "LIN-RS-01_2_RS92-GDP_002_20160101T060000_1-000-001.nc" not in files
+
+    # Two sondes on one balloon differ in the middle part (000 vs 002) of the name, both listed
+    assert "LIN-RS-01_2_RS92-GDP_002_20160603T120000_1-000-002.nc" in files
+    assert "LIN-RS-01_2_RS92-GDP_002_20160603T120000_1-002-002.nc" in files
+
+
+@pytest.mark.network
+def test_list_files_unknown_year(gruan: GRUAN) -> None:
+    """Test listing files for a year without data."""
+    with pytest.raises(ValueError, match="No data available for year 1999"):
+        gruan.list_files(1999)
+
+
+@pytest.mark.network
+def test_list_files_all_years() -> None:
+    """Test listing files for all years."""
+    # A product and site with few years to keep the test slightly fast
+    ims = GRUAN(product="IMS-100-GDP.2", site="LIN", cachestore=None)
+    years = ims.years()
+    assert len(years) > 1
+
+    files = ims.list_files()
+    per_year = sorted(file for year in years for file in ims.list_files(year))
+    assert files == per_year
+
+
+@pytest.mark.network
+@requires_account
 def test_get_with_cache_live(gruan: GRUAN, cachestore: DiskCacheStore) -> None:
-    """Test cached retrieval using live FTP."""
+    """Test cached retrieval using the live file archive."""
     try:
         gruan.cachestore = cachestore  # mutate instance for testing
 
@@ -136,8 +142,9 @@ def test_get_with_cache_live(gruan: GRUAN, cachestore: DiskCacheStore) -> None:
 
 
 @pytest.mark.network
+@requires_account
 def test_get_with_no_cache_live(gruan: GRUAN) -> None:
-    """Test cached retrieval using live FTP."""
+    """Test uncached retrieval using the live file archive."""
     assert gruan.cachestore is None
 
     file = "LIN-RS-01_2_RS92-GDP_002_20210125T132400_1-000-001.nc"  # known file
@@ -149,11 +156,11 @@ def test_get_with_no_cache_live(gruan: GRUAN) -> None:
 
 def test_paths(gruan: GRUAN) -> None:
     """Test base path properties formatting."""
-    assert gruan.base_path_product.endswith("/RS92-GDP/version-002")
-    assert gruan.base_path_site.endswith("/RS92-GDP/version-002/LIN")
+    file = "LIN-RS-01_2_RS92-GDP_002_20210125T132400_1-000-001.nc"
+    assert gruan.base_path_product == "products/RS92-GDP.2"
+    assert gruan._archive_path(file) == f"products/RS92-GDP.2/LIN-RS-01/2021/{file}"
 
 
-@pytest.mark.network
 def test_gruan_unknown_product() -> None:
     """Test GRUAN with unknown product."""
     with pytest.raises(ValueError, match="Unknown GRUAN product"):
@@ -161,7 +168,9 @@ def test_gruan_unknown_product() -> None:
 
 
 @pytest.mark.network
-def test_gruan_unknown_site() -> None:
+def test_gruan_unknown_site(gruan: GRUAN) -> None:
     """Test GRUAN with unknown site."""
+    xxx = GRUAN(product="RS92-GDP.2", site="XXX", cachestore=None)
+    xxx._archive = gruan._archive  # reuse the cached listings
     with pytest.raises(ValueError, match="Unknown GRUAN site"):
-        GRUAN(product="RS92-GDP.2", site="XXX")
+        xxx.years()
