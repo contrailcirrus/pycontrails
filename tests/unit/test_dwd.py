@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import os
+import pathlib
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -9,6 +10,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+from pycontrails.core import cache
 from pycontrails.datalib.dwd import ICON, flight_level_pressure, icon, ods
 
 
@@ -37,7 +39,7 @@ type AnyICONDatalibClass = ICON | ICONGlobal | ICONEurope | ICONGermany
 def test_list_forecasts(domain: str, count: int) -> None:
     """Test forecast cycle listing."""
     forecasts = ods.list_forecasts(domain)
-    assert len(forecasts) == count
+    assert len(forecasts) in (count, count + 1)  # count + 1 while a new cycle is published
 
 
 def test_list_forecasts_error() -> None:
@@ -94,40 +96,6 @@ def test_list_forecast_steps_icon_datalib_consistency(domain: str) -> None:
         assert np.all(np.diff(np.array(extended)) == dt)
 
 
-def test_global_latitude_rpath() -> None:
-    """Test global latitude remote path generation."""
-    forecast = datetime(2024, 12, 31, 18)
-    path = ods.global_latitude_rpath(forecast)
-    assert path == (
-        "opendata.dwd.de/weather/nwp/icon/grib/18/clat/"
-        "icon_global_icosahedral_time-invariant_2024123118_CLAT.grib2.bz2"
-    )
-
-    forecast = datetime(2025, 1, 1, 0)
-    path = ods.global_latitude_rpath(forecast)
-    assert path == (
-        "opendata.dwd.de/weather/nwp/icon/grib/00/clat/"
-        "icon_global_icosahedral_time-invariant_2025010100_CLAT.grib2.bz2"
-    )
-
-
-def test_global_longitude_rpath() -> None:
-    """Test global longitude remote path generation."""
-    forecast = datetime(2024, 12, 31, 18)
-    path = ods.global_longitude_rpath(forecast)
-    assert path == (
-        "opendata.dwd.de/weather/nwp/icon/grib/18/clon/"
-        "icon_global_icosahedral_time-invariant_2024123118_CLON.grib2.bz2"
-    )
-
-    forecast = datetime(2025, 1, 1, 0)
-    path = ods.global_longitude_rpath(forecast)
-    assert path == (
-        "opendata.dwd.de/weather/nwp/icon/grib/00/clon/"
-        "icon_global_icosahedral_time-invariant_2025010100_CLON.grib2.bz2"
-    )
-
-
 @pytest.mark.parametrize(
     ("domain", "forecast", "variable", "step", "level", "expected"),
     [
@@ -137,7 +105,7 @@ def test_global_longitude_rpath() -> None:
             "t",
             0,
             1,
-            "opendata.dwd.de/weather/nwp/icon/grib/18/t/icon_global_icosahedral_model-level_2024123118_000_1_T.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon/p/T/lvt1/150/lv1/1/r/2024-12-31T18:00/s/PT000H00M.grib2",
         ),
         (
             "global",
@@ -145,7 +113,7 @@ def test_global_longitude_rpath() -> None:
             "q",
             6,
             30,
-            "opendata.dwd.de/weather/nwp/icon/grib/00/q/icon_global_icosahedral_model-level_2025010100_006_30_Q.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon/p/Q/lvt1/150/lv1/30/r/2025-01-01T00:00/s/PT006H00M.grib2",
         ),
         (
             "global",
@@ -153,7 +121,7 @@ def test_global_longitude_rpath() -> None:
             "athb_t",
             12,
             None,
-            "opendata.dwd.de/weather/nwp/icon/grib/06/athb_t/icon_global_icosahedral_single-level_2025010106_012_ATHB_T.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon/p/ATHB_T/r/2025-01-01T06:00/s/PT012H00M.grib2",
         ),
         (
             "europe",
@@ -161,7 +129,7 @@ def test_global_longitude_rpath() -> None:
             "t",
             0,
             1,
-            "opendata.dwd.de/weather/nwp/icon-eu/grib/18/t/icon-eu_europe_regular-lat-lon_model-level_2024123118_000_1_T.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/T/lvt1/150/lv1/1/r/2024-12-31T18:00/s/PT000H00M.grib2",
         ),
         (
             "europe",
@@ -169,7 +137,7 @@ def test_global_longitude_rpath() -> None:
             "q",
             6,
             30,
-            "opendata.dwd.de/weather/nwp/icon-eu/grib/00/q/icon-eu_europe_regular-lat-lon_model-level_2025010100_006_30_Q.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/Q/lvt1/150/lv1/30/r/2025-01-01T00:00/s/PT006H00M.grib2",
         ),
         (
             "europe",
@@ -177,7 +145,7 @@ def test_global_longitude_rpath() -> None:
             "athb_t",
             12,
             None,
-            "opendata.dwd.de/weather/nwp/icon-eu/grib/06/athb_t/icon-eu_europe_regular-lat-lon_single-level_2025010106_012_ATHB_T.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/ATHB_T/r/2025-01-01T06:00/s/PT012H00M.grib2",
         ),
         (
             "germany",
@@ -185,7 +153,7 @@ def test_global_longitude_rpath() -> None:
             "t",
             0,
             1,
-            "opendata.dwd.de/weather/nwp/icon-d2/grib/18/t/icon-d2_germany_regular-lat-lon_model-level_2024123118_000_1_t.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon-d2/p/T/lvt1/150/lv1/1/r/2024-12-31T18:00/s/PT000H00M.grib2",
         ),
         (
             "germany",
@@ -193,7 +161,7 @@ def test_global_longitude_rpath() -> None:
             "q",
             6,
             30,
-            "opendata.dwd.de/weather/nwp/icon-d2/grib/00/q/icon-d2_germany_regular-lat-lon_model-level_2025010100_006_30_q.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon-d2/p/Q/lvt1/150/lv1/30/r/2025-01-01T00:00/s/PT006H00M.grib2",
         ),
         (
             "germany",
@@ -201,7 +169,15 @@ def test_global_longitude_rpath() -> None:
             "athb_t",
             12,
             None,
-            "opendata.dwd.de/weather/nwp/icon-d2/grib/06/athb_t/icon-d2_germany_regular-lat-lon_single-level_2025010106_012_2d_athb_t.grib2.bz2",
+            "opendata.dwd.de/weather/nwp/v1/m/icon-d2/p/ATHB_T/r/2025-01-01T06:00/s/PT012H00M.grib2",
+        ),
+        (
+            "europe",
+            datetime(2025, 1, 1, 3),
+            "clat",
+            0,
+            None,
+            "opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/CLAT/r/2025-01-01T03:00/s/PT000H00M.grib2",
         ),
     ],
 )
@@ -220,10 +196,26 @@ def test_get(domain: str) -> None:
 
     ods.get(ods.rpath(domain, forecast, "t", 0, 1), os.devnull)
     ods.get(ods.rpath(domain, forecast, "athb_t", 0, None), os.devnull)
+    ods.get(ods.rpath(domain, forecast, "clat", 0, None), os.devnull)
+    ods.get(ods.rpath(domain, forecast, "clon", 0, None), os.devnull)
 
-    if domain == "global":
-        ods.get(ods.global_latitude_rpath(forecast), os.devnull)
-        ods.get(ods.global_longitude_rpath(forecast), os.devnull)
+
+@pytest.mark.network
+def test_open_metdataset(tmp_path: pathlib.Path) -> None:
+    """Test download, remapping, and caching on the Germany domain."""
+    forecast = ods.list_forecasts("germany")[1]
+    dl = ICON(
+        time=forecast + timedelta(hours=1),
+        forecast_time=forecast,
+        domain="germany",
+        variables=["rlut"],
+        pressure_levels=-1,
+        cachestore=cache.DiskCacheStore(cache_dir=str(tmp_path)),
+    )
+    rlut = dl.open_metdataset().data["toa_outgoing_longwave_flux"]
+    nan = np.isnan(rlut)
+    assert 0.0 < nan.mean() < 1.0
+    assert np.all(rlut[~nan] > 0.0)
 
 
 ########################
@@ -524,35 +516,24 @@ def test_open_metdataset_errors(met_ecmwf_pl_path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("datalib", "grid", "expected", "warn"),
+    ("datalib", "grid", "expected"),
     [
-        (ICONGlobal, None, 0.25, False),
-        (ICONGlobal, 0.1, 0.1, False),
-        (ICONEurope, None, None, False),
-        (ICONEurope, 0.1, None, True),
-        (ICONGermany, None, None, False),
-        (ICONGermany, 0.1, None, True),
+        (ICONGlobal, None, 0.25),
+        (ICONGlobal, 0.1, 0.1),
+        (ICONEurope, None, 0.0625),
+        (ICONEurope, 0.1, 0.1),
+        (ICONGermany, None, 0.02),
+        (ICONGermany, 0.1, 0.1),
     ],
 )
-def test_grid(
-    datalib: AnyICONDatalibClass, grid: float | None, expected: float | None, warn: bool
-) -> None:
+def test_grid(datalib: AnyICONDatalibClass, grid: float | None, expected: float) -> None:
     """Test horizontal resolution."""
-    if warn:
-        with pytest.warns(UserWarning, match="ICON-EU Europe and ICON-D2 Germany"):
-            dl = datalib(
-                time=datetime(2000, 1, 1),
-                variables=["t", "q"],
-                pressure_levels=[200],
-                grid=grid,
-            )
-    else:
-        dl = datalib(
-            time=datetime(2000, 1, 1),
-            variables=["t", "q"],
-            pressure_levels=[200],
-            grid=grid,
-        )
+    dl = datalib(
+        time=datetime(2000, 1, 1),
+        variables=["t", "q"],
+        pressure_levels=[200],
+        grid=grid,
+    )
     assert dl.grid == expected
 
 
@@ -567,7 +548,6 @@ def test_grid(
         (ICONGlobal, datetime(2000, 1, 1), timedelta(hours=78)),
         (ICONGlobal, datetime(2000, 1, 1, 6), timedelta(hours=78)),
         (ICONEurope, datetime(2000, 1, 1), timedelta(hours=78)),
-        (ICONEurope, datetime(2000, 1, 1, 3), timedelta(hours=30)),
     ],
 )
 def test_hourly_forecast_timestep_freq(
@@ -591,7 +571,7 @@ def test_hourly_forecast_timestep_freq(
         (ICONGlobal, datetime(2000, 1, 1), timedelta(hours=180), timedelta(hours=3)),
         (ICONGlobal, datetime(2000, 1, 1, 6), timedelta(hours=120), timedelta(hours=3)),
         (ICONEurope, datetime(2000, 1, 1), timedelta(hours=120), timedelta(hours=3)),
-        (ICONEurope, datetime(2000, 1, 1, 3), timedelta(hours=48), timedelta(hours=6)),
+        (ICONEurope, datetime(2000, 1, 1, 3), timedelta(hours=51), timedelta(hours=1)),
         (ICONGermany, datetime(2000, 1, 1), timedelta(hours=48), timedelta(hours=1)),
         (ICONGermany, datetime(2000, 1, 1, 6), timedelta(hours=48), timedelta(hours=1)),
     ],
@@ -780,9 +760,9 @@ def test_single_level_cachepath() -> None:
 @pytest.mark.parametrize(
     ("datalib", "prefix"),
     [
-        (ICONGlobal, "opendata.dwd.de/weather/nwp/icon/grib/00/"),
-        (ICONEurope, "opendata.dwd.de/weather/nwp/icon-eu/grib/00/"),
-        (ICONGermany, "opendata.dwd.de/weather/nwp/icon-d2/grib/00/"),
+        (ICONGlobal, "opendata.dwd.de/weather/nwp/v1/m/icon/p/"),
+        (ICONEurope, "opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/"),
+        (ICONGermany, "opendata.dwd.de/weather/nwp/v1/m/icon-d2/p/"),
     ],
 )
 def test_icon_rpaths(datalib: AnyICONDatalibClass, prefix: str) -> None:

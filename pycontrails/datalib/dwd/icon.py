@@ -12,7 +12,6 @@ This module supports
 from __future__ import annotations
 
 import asyncio
-import bz2
 import contextlib
 import hashlib
 import itertools
@@ -29,6 +28,7 @@ import dask.array
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+import scipy.spatial
 import xarray as xr
 from scipy.spatial import KDTree
 from tqdm.auto import tqdm
@@ -210,7 +210,7 @@ def last_step(domain: str, forecast_time: datetime) -> datetime:
     if domain == "europe":
         if forecast_time.hour % 6 == 0:
             return forecast_time + timedelta(hours=120)
-        return forecast_time + timedelta(hours=48)
+        return forecast_time + timedelta(hours=51)
 
     if domain == "germany":
         return forecast_time + timedelta(hours=48)
@@ -246,7 +246,7 @@ def last_hourly_step(domain: str, forecast_time: datetime) -> datetime:
     if domain == "europe":
         if forecast_time.hour % 6 == 0:
             return forecast_time + timedelta(hours=78)
-        return forecast_time + timedelta(hours=30)
+        return forecast_time + timedelta(hours=51)
 
     if domain == "germany":
         return forecast_time + timedelta(hours=48)
@@ -284,7 +284,7 @@ def extended_forecast_timestep(domain: str, forecast_time: datetime) -> str:
     if domain == "europe":
         if forecast_time.hour % 6 == 0:
             return "3h"
-        return "6h"
+        return "1h"
 
     if domain == "germany":
         return "1h"
@@ -336,7 +336,7 @@ class ICON(metsource.MetDataSource):
     provide a long-term forecast archive*. Data for each forecast cycle is typically available
     for about 24 hours.
 
-    Global ICON forecasts are provided on an icosahedral grid and must be remapped to a
+    ICON forecasts are provided on an icosahedral grid and must be remapped to a
     latitude-longitude grid. *This datalib currently supports nearest-neighbor remapping only.*
     Nearest-neighbor remapping preserves extreme values in forecast fields but can alter the
     locations where they occur. Additional remapping methods may be added in future releases.
@@ -356,19 +356,19 @@ class ICON(metsource.MetDataSource):
           - +78h
           - +78h
           - +78h
-          - +30h
+          - +51h
           - +48h
         * - Horizon (extended forecast)
           - +180h
           - +120h
           - +120h
-          - +48h
+          - N/A
           - N/A
         * - Extended forecast timestep
           - 3h
           - 3h
           - 3h
-          - 6h
+          - N/A
           - N/A
 
     This datalib currently supports only those variables required to run
@@ -404,14 +404,9 @@ class ICON(metsource.MetDataSource):
         time range on the requested domain.
 
     grid : float | None, optional
-        Latitude/longitude grid resolution. Used only when `domain` is 'global',
-        in which case data must be remapped from ICON's native icosahedral grid. Fields
-        from the European nest and the regional Germany forecast are provided on regular
-        latitude-longitude grids, so no interpolation is required and this parameter is
-        ignored. If no value is provided when `domain` is 'global', data will
-        be interpolated to a 0.25 degree grid, which provides spatial resolution comparable
-        to ICON's native grid at midlatitude. A warning is issued if a value is provided
-        when `domain` is set to 'europe' or 'germany'.
+        Latitude/longitude grid resolution. Data is remapped from ICON's native
+        icosahedral grid. If None, the resolution depends on `domain`: 0.25 degrees
+        for 'global', 0.0625 degrees for 'europe', and 0.02 degrees for 'germany'.
 
     forecast_time : DatetimeLike | None, optional
         Specify forecast by initialization time.
@@ -449,6 +444,7 @@ class ICON(metsource.MetDataSource):
 
     __slots__ = (
         "_global_kdtree",
+        "_remap_indices",
         "cache_download",
         "cachestore",
         "domain",
@@ -471,6 +467,9 @@ class ICON(metsource.MetDataSource):
 
     #: Whether to save raw data files to :attr:`cachestore` for reuse
     cache_download: bool
+
+    #: Lat / Lon grid spacing
+    grid: float
 
     def __init__(
         self,
@@ -502,13 +501,7 @@ class ICON(metsource.MetDataSource):
             raise ValueError(msg)
         self.domain = domain
 
-        if grid is not None and domain != "global":
-            msg = (
-                "ICON-EU Europe and ICON-D2 Germany forecasts are provided at fixed resolution. "
-                f"Ignoring grid={grid}. Set grid=None to silence this warning."
-            )
-            warnings.warn(msg)
-        self.grid = grid or 0.25 if domain == "global" else None
+        self.grid = grid or {"global": 0.25, "europe": 0.0625, "germany": 0.02}[domain]
 
         max_level = num_model_levels(domain)
         if model_levels is None:
@@ -572,6 +565,7 @@ class ICON(metsource.MetDataSource):
         self.cachestore = cache.DiskCacheStore() if cachestore is self.__marker else cachestore
         self.cache_download = cache_download
         self._global_kdtree: KDTree | None = None
+        self._remap_indices: _RemapIndices | None = None
 
     def __repr__(self) -> str:
         base = super().__repr__()
@@ -679,7 +673,7 @@ class ICON(metsource.MetDataSource):
             raise ValueError(msg)
 
         string = (
-            f"{self.grid or 'default-lat-lon'}-"
+            f"{self.grid}-"
             f"{t:%Y%m%d%H}-"
             f"{self.forecast_time:%Y%m%d%H}-"
             f"{'.'.join(str(p) for p in self.pressure_levels)}-"
@@ -797,42 +791,42 @@ class ICON(metsource.MetDataSource):
         return MetDataset(ds, **kwargs)
 
     def _set_kdtree(self) -> None:
-        """Get KDtree for looking up nearest neighbors on global icosahedral grid."""
+        """Get KDtree for looking up nearest neighbors on icosahedral grid."""
         if self._global_kdtree:
             return
 
         downloads = contextlib.ExitStack()
-        decompressed = contextlib.ExitStack()
         rpaths = [
-            ods.global_longitude_rpath(self.forecast_time),
-            ods.global_latitude_rpath(self.forecast_time),
+            ods.rpath(self.domain, self.forecast_time, "clon", 0, None),
+            ods.rpath(self.domain, self.forecast_time, "clat", 0, None),
         ]
         lpaths = []
-        gribs = []
         for rpath in rpaths:
             if not self.cache_download:
                 lpaths.append(downloads.enter_context(temp.temp_file()))
             else:
-                lpaths.append(self.cachestore.path(rpath.split("/")[-1]))  # type:ignore
-            gribs.append(decompressed.enter_context(temp.temp_file()))
+                lpaths.append(self.cachestore.path(_cache_filename(rpath)))  # type:ignore
 
-        with decompressed:
-            with downloads:
-                coroutines.run(self._download_async(rpaths, lpaths))
-                for lpath, grib in zip(lpaths, gribs, strict=True):
-                    with open(lpath, "rb") as f:
-                        data = bz2.decompress(f.read())
-                    with open(grib, "wb") as f:
-                        f.write(data)
+        with downloads:
+            coroutines.run(self._download_async(rpaths, lpaths))
 
-            ds = xr.open_dataset(gribs[0], engine="cfgrib", backend_kwargs={"indexpath": ""})
+            ds = xr.open_dataset(lpaths[0], engine="cfgrib", backend_kwargs={"indexpath": ""})
             lon = ds["tlon"].values
 
-            ds = xr.open_dataset(gribs[1], engine="cfgrib", backend_kwargs={"indexpath": ""})
+            ds = xr.open_dataset(lpaths[1], engine="cfgrib", backend_kwargs={"indexpath": ""})
             lat = ds["tlat"].values
 
         x, y, z = _ll_to_cartesian(lon, lat)
         self._global_kdtree = KDTree(data=np.stack((x, y, z), axis=-1))
+
+    def _set_remap_indices(self) -> None:
+        """Get nearest-cell indices and outside-domain mask for remapping to the target grid."""
+        if self._remap_indices is not None:
+            return
+
+        self._remap_indices = _build_remap_indices(
+            self._global_kdtree, self.grid, regional=self.domain != "global"
+        )
 
     def _download_convert_cache_handler(self, time: datetime) -> None:
         """Download, convert, and cache ICON model level data."""
@@ -841,33 +835,24 @@ class ICON(metsource.MetDataSource):
             raise ValueError(msg)
 
         downloads = contextlib.ExitStack()
-        decompressed = contextlib.ExitStack()
         rpaths = self.rpaths(time)
         lpaths = []
-        gribs = []
         for rpath in rpaths:
             if not self.cache_download:
                 lpaths.append(downloads.enter_context(temp.temp_file()))
             else:
-                lpaths.append(self.cachestore.path(rpath.split("/")[-1]))
-            gribs.append(decompressed.enter_context(temp.temp_file()))
+                lpaths.append(self.cachestore.path(_cache_filename(rpath)))
 
         # ecCodes will complain about missing latitude/longitude coordinates
-        # when opening grib messages on the unstructured global grid.
+        # when opening grib messages on the unstructured grid.
         # This complaint comes from `logging.warning`, not `warnings.warn`,
         # so we use a custom content manager to temporarily add a filter
         # to the logger that issues the warning.
-        with decompressed, _eccodes_warning_filter():
-            with downloads:
-                coroutines.run(self._download_async(rpaths, lpaths))
-                for lpath, grib in zip(lpaths, gribs, strict=True):
-                    with open(lpath, "rb") as f:
-                        data = bz2.decompress(f.read())
-                    with open(grib, "wb") as f:
-                        f.write(data)
+        with downloads, _eccodes_warning_filter():
+            coroutines.run(self._download_async(rpaths, lpaths))
 
             ds = xr.open_mfdataset(
-                gribs,
+                lpaths,
                 combine="by_coords",
                 compat="equals",
                 preprocess=_preprocess_grib,
@@ -878,12 +863,9 @@ class ICON(metsource.MetDataSource):
 
             ds = _rename(ds)
 
-            if self.domain == "global":
-                if self.grid is None:
-                    msg = "Grid resolution must be set before remapping."
-                    raise ValueError(msg)
-                self._set_kdtree()
-                ds = _global_icosahedral_to_regular_lat_lon(ds, self._global_kdtree, self.grid)
+            self._set_kdtree()
+            self._set_remap_indices()
+            ds = _icosahedral_to_regular_lat_lon(ds, self._global_kdtree, *self._remap_indices)  # type: ignore[misc]
 
             if self.is_single_level:
                 ds = ds.expand_dims(level=self.pressure_levels)
@@ -906,6 +888,11 @@ class ICON(metsource.MetDataSource):
                     continue
                 tasks.append(ods._get_async(rpath, lpath, session))
             await asyncio.gather(*tasks)
+
+
+def _cache_filename(rpath: str) -> str:
+    """Return a flat cache filename for a remote Open Data Server path."""
+    return rpath.removeprefix("opendata.dwd.de/").replace(":", "").replace("/", "_")
 
 
 def _preprocess_grib(ds: xr.Dataset) -> xr.Dataset:
@@ -948,6 +935,7 @@ def _ll_to_cartesian(
 def _remap_on_chunk(
     ds_chunk: xr.Dataset,
     idx: npt.NDArray[np.integer],
+    outside_domain: npt.NDArray[np.bool_] | None,
     target_lon: npt.NDArray[np.floating],
     target_lat: npt.NDArray[np.floating],
 ) -> xr.Dataset:
@@ -961,6 +949,8 @@ def _remap_on_chunk(
 
     for name, da in ds_chunk.items():
         remapped = da.values[..., idx]
+        if outside_domain is not None:
+            remapped[..., outside_domain] = np.nan
 
         coords = {k: da.coords[k] for k in da.dims[:-1]}
         coords["latitude"] = target_lat
@@ -995,10 +985,48 @@ def _build_remap_template(
     return xr.Dataset(data_vars=vars, coords=coords, attrs=ds.attrs).chunk(chunks)
 
 
-def _global_icosahedral_to_regular_lat_lon(
-    ds: xr.Dataset, kdtree: KDTree, resolution: float
+type _RemapIndices = tuple[
+    npt.NDArray[np.integer],
+    npt.NDArray[np.bool_] | None,
+    npt.NDArray[np.floating],
+    npt.NDArray[np.floating],
+]
+
+
+def _build_remap_indices(kdtree: KDTree, resolution: float, regional: bool) -> _RemapIndices:
+    """Return nearest-cell indices, outside-domain mask and target coordinates for remapping."""
+    nlat = int(90 / resolution)
+    nlon = int(180 / resolution)
+    target_lat = resolution * np.arange(-nlat, nlat + 1)
+    target_lon = resolution * np.arange(-nlon, nlon + 1)
+    hull = None
+    if regional:
+        x, y, z = kdtree.data.T
+        lat = np.rad2deg(np.arcsin(z))
+        lon = np.rad2deg(np.arctan2(y, x))
+        target_lat = target_lat[(target_lat >= lat.min()) & (target_lat <= lat.max())]
+        target_lon = target_lon[(target_lon >= lon.min()) & (target_lon <= lon.max())]
+        hull = scipy.spatial.Delaunay(np.column_stack((lon, lat)))
+
+    grid_lat, grid_lon = np.meshgrid(target_lat, target_lon, indexing="ij")
+    x, y, z = _ll_to_cartesian(grid_lon, grid_lat)
+    _, idx = kdtree.query(np.stack((x, y, z), axis=-1))
+
+    outside_domain = None
+    if hull is not None:
+        outside_domain = hull.find_simplex(np.stack((grid_lon, grid_lat), axis=-1)) < 0
+    return idx, outside_domain, target_lon, target_lat
+
+
+def _icosahedral_to_regular_lat_lon(
+    ds: xr.Dataset,
+    kdtree: KDTree,
+    idx: npt.NDArray[np.integer],
+    outside_domain: npt.NDArray[np.bool_] | None,
+    target_lon: npt.NDArray[np.floating],
+    target_lat: npt.NDArray[np.floating],
 ) -> xr.Dataset:
-    """Regrid from ICON's global icosahedral grid to a regular latitude-longitude grid."""
+    """Regrid from ICON's icosahedral grid to a regular latitude-longitude grid."""
 
     # If any variables don't have a "values" dimension,
     # issue a warning and drop them
@@ -1021,17 +1049,14 @@ def _global_icosahedral_to_regular_lat_lon(
         msg = "Size of 'values' dimension is incompatible with size of kdtree."
         raise ValueError(msg)
 
-    nlat = int(90 / resolution)
-    nlon = int(180 / resolution)
-    target_lat = resolution * np.arange(-nlat, nlat + 1)
-    target_lon = resolution * np.arange(-nlon, nlon + 1)
     template = _build_remap_template(ds, target_lon, target_lat)
 
-    grid_lat, grid_lon = np.meshgrid(target_lat, target_lon, indexing="ij")
-    x, y, z = _ll_to_cartesian(grid_lon, grid_lat)
-    _, idx = kdtree.query(np.stack((x, y, z), axis=-1))
-
-    return xr.map_blocks(_remap_on_chunk, ds, (idx, target_lon, target_lat), template=template)
+    return xr.map_blocks(
+        _remap_on_chunk,
+        ds,
+        (idx, outside_domain, target_lon, target_lat),
+        template=template,
+    )
 
 
 def _ml_to_pl(ds: xr.Dataset, target_pl: npt.ArrayLike) -> xr.Dataset:

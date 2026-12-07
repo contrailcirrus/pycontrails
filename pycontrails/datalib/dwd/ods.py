@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
+import urllib.parse
 import warnings
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
@@ -35,33 +35,14 @@ def list_forecasts(domain: str) -> list[datetime]:
     list[datetime]
         Start time of available forecast cycles
     """
-    return coroutines.run(_list_forecasts_async(domain))
-
-
-async def _list_forecasts_async(domain: str) -> list[datetime]:
-    """Async helper function for _list_forecasts."""
     start_times = []
-
-    async with aiohttp.ClientSession(raise_for_status=True) as session:
-        cycles = [c async for c in _ls_async(_root(domain), session=session)]
-        tasks = [anext(_ls_async(f"{cycle}/athb_t", session=session)) for cycle in cycles]
-
-        for task in asyncio.as_completed(tasks):
-            try:
-                sample_grib = await task
-            except StopAsyncIteration as e:
-                msg = "Could not find OLR GRIB file to read forecast start time."
-                raise FileNotFoundError(msg) from e
-
-            try:
-                idx = -5 if domain == "germany" else -4
-                start_str = sample_grib.split("_")[idx]
-                start = datetime.strptime(start_str, "%Y%m%d%H")
-            except ValueError as e:
-                msg = f"Could not parse date from GRIB file at {sample_grib}"
-                raise ValueError(msg) from e
-
-            start_times.append(start)
+    for cycle in _ls(f"{_root(domain)}/ATHB_T/r"):
+        try:
+            start = datetime.strptime(urllib.parse.unquote(cycle.split("/")[-1]), "%Y-%m-%dT%H:%M")
+        except ValueError as e:
+            msg = f"Could not parse forecast start time from {cycle}"
+            raise ValueError(msg) from e
+        start_times.append(start)
 
     return sorted(start_times)
 
@@ -95,7 +76,7 @@ def list_forecast_steps(domain: str, forecast: datetime) -> list[datetime]:
         return []
 
     try:
-        gribs = _ls(f"{_root(domain)}/{forecast.hour:02d}/athb_t")
+        gribs = _ls(rpath(domain, forecast, "athb_t", 0, None).rsplit("/", 1)[0])
     except Exception as e:
         msg = "Could not find surface pressure GRIB files to read forecast start time."
         raise ValueError(msg) from e
@@ -103,58 +84,13 @@ def list_forecast_steps(domain: str, forecast: datetime) -> list[datetime]:
     steps = set()
     for grib in gribs:
         try:
-            idx = -4 if domain == "germany" else -3
-            step_str = grib.split("_")[idx]
+            step_str = grib.split("/")[-1].removeprefix("PT").split("H")[0]
             steps.add(int(step_str))
         except ValueError as e:
             msg = f"Could not parse step from GRIB file at {grib}"
             raise ValueError(msg) from e
 
     return [forecast + timedelta(hours=step) for step in sorted(steps)]
-
-
-def global_latitude_rpath(forecast: datetime) -> str:
-    """Get path to remote latitude file for global icosahedral grid.
-
-    Parameters
-    ----------
-    forecast : datetime
-        Start time of forecast cycle.
-
-    Returns
-    -------
-    str
-        URL of grib file with cell-center latitudes
-
-    """
-    domain = "global"
-    return (
-        f"{_root(domain)}/{forecast.hour:02d}/clat/"
-        f"{_prefix(domain)}_time-invariant_{forecast.strftime('%Y%m%d%H')}"
-        "_CLAT.grib2.bz2"
-    )
-
-
-def global_longitude_rpath(forecast: datetime) -> str:
-    """Get path to remote longitude file for global icosahedral grid.
-
-    Parameters
-    ----------
-    forecast : datetime
-        Start time of forecast cycle.
-
-    Returns
-    -------
-    str
-        URL of grib file with cell-center longitudes
-
-    """
-    domain = "global"
-    return (
-        f"{_root(domain)}/{forecast.hour:02d}/clon/"
-        f"{_prefix(domain)}_time-invariant_{forecast.strftime('%Y%m%d%H')}"
-        "_CLON.grib2.bz2"
-    )
 
 
 def rpath(domain: str, forecast: datetime, variable: str, step: int, level: int | None) -> str:
@@ -187,13 +123,10 @@ def rpath(domain: str, forecast: datetime, variable: str, step: int, level: int 
         msg = f"Unknown domain {domain}."
         raise ValueError(msg)
 
-    level_type = "model" if level is not None else "single"
-    step_level_str = _step_level_str(domain, step, level)
-
+    level_str = "" if level is None else f"/lvt1/150/lv1/{level}"
     return (
-        f"{_root(domain)}/{forecast.hour:02d}/{variable}/"
-        f"{_prefix(domain)}_{level_type}-level_{forecast.strftime('%Y%m%d%H')}"
-        f"_{step_level_str}_{variable if domain == 'germany' else variable.upper()}.grib2.bz2"
+        f"{_root(domain)}/{variable.upper()}{level_str}"
+        f"/r/{forecast:%Y-%m-%dT%H:%M}/s/PT{step:03d}H00M.grib2"
     )
 
 
@@ -308,34 +241,14 @@ async def _use_or_create_session(
 
 def _root(domain: str) -> str:
     """Get Open Data Server root for ICON grib files on specified domain."""
-    root = "opendata.dwd.de"
+    root = "opendata.dwd.de/weather/nwp/v1/m"
 
     if domain.lower() == "global":
-        return f"{root}/weather/nwp/icon/grib"
+        return f"{root}/icon/p"
     if domain.lower() == "europe":
-        return f"{root}/weather/nwp/icon-eu/grib"
+        return f"{root}/icon-eu/p"
     if domain.lower() == "germany":
-        return f"{root}/weather/nwp/icon-d2/grib"
+        return f"{root}/icon-d2/p"
 
     msg = f"Unknown domain {domain}."
     raise ValueError(msg)
-
-
-def _prefix(domain: str) -> str:
-    """Get Open Data Server filename prefix for ICON grid files on specified domain."""
-    if domain.lower() == "global":
-        return "icon_global_icosahedral"
-    if domain.lower() == "europe":
-        return "icon-eu_europe_regular-lat-lon"
-    if domain.lower() == "germany":
-        return "icon-d2_germany_regular-lat-lon"
-
-    msg = f"Unknown domain {domain}."
-    raise ValueError(msg)
-
-
-def _step_level_str(domain: str, step: int, level: int | None) -> str:
-    """Return portion of filename identifying step and level."""
-    step_str = f"{step:03d}"
-    level_str = f"_{level}" if level is not None else ("_2d" if domain == "germany" else "")
-    return step_str + level_str
