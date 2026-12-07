@@ -5,6 +5,11 @@
 ### Features
 
 - Speed up `MetDataset` and `MetDataArray` construction. The constructors sort only the coordinates that are not already ascending, and `MetDataArray` no longer deep-copies its input. The data now shares memory with the input unless it needs to be sorted, deduplicated, shifted or wrapped.
+- Update the `GRUAN` datalib to download data from the [GRUAN File Archive](https://www.gruan.org/data/file-archive) instead of the retired NOAA FTP server.
+  - Downloading files with `GRUAN.get` now requires a [gruan.org account](https://www.gruan.org/user/registration).
+  - Remove `GRUAN.AVAILABLE`, `AVAILABLE_PRODUCTS_TO_SITES`, `FTP_SERVER`, `FTP_BASE_PATH` and `GRUAN.base_path_site`. Use `GRUAN.available_sites()` to list the sites for each product.
+  - Support the products in the file archive: add `IMS-100-GDP.2`, `RS41-GDP.1` and `RS92-EDT.1`, and drop `RS92-GDP.1`, `RS92-PROFILE-BETA.2` and `RS92-PROFILE-BETA.3`.
+  - `GRUAN.list_files` now lists only the latest data version of each file.
 
 ### Fixes
 
