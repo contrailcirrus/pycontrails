@@ -1,52 +1,34 @@
-"""Support for accessing `GRUAN <https://www.gruan.org/>`_ data over FTP."""
+"""Support for accessing `GRUAN <https://www.gruan.org/>`_ data from the GRUAN file archive."""
 
+import concurrent.futures
 import datetime
-import ftplib
-import functools
+import html.parser
+import http.cookiejar
+import os
+import re
 import tempfile
-from concurrent import futures
+import urllib.parse
+import urllib.request
 
 import xarray as xr
 
 from pycontrails.core import cache
 
-#: GRUAN FTP server address
-FTP_SERVER = "ftp.ncdc.noaa.gov"
+#: GRUAN website
+BASE_URL = "https://www.gruan.org"
 
-#: Base path for GRUAN data on the FTP server
-FTP_BASE_PATH = "/pub/data/gruan/processing/level2"
-
-#: All available GRUAN products and sites on the FTP server as of 2025-10
-#: This is simply the hardcoded output of :func:`available_sites` at that time to
-#: avoid a lookup that changes infrequently.
-AVAILABLE_PRODUCTS_TO_SITES = {
-    "RS-11G-GDP.1": ["SYO", "TAT", "NYA", "LIN"],
-    "RS41-EDT.1": ["LIN", "POT", "SNG"],
-    "RS92-GDP.1": ["BOU", "CAB", "LIN", "PAY", "POT", "SOD", "TAT"],
-    "RS92-GDP.2": [
-        "BAR",
-        "BEL",
-        "BOU",
-        "CAB",
-        "DAR",
-        "GRA",
-        "LAU",
-        "LIN",
-        "MAN",
-        "NAU",
-        "NYA",
-        "PAY",
-        "POT",
-        "REU",
-        "SGP",
-        "SOD",
-        "TAT",
-        "TEN",
-        "GVN",
-    ],
-    "RS92-PROFILE-BETA.2": ["BOU", "CAB", "LIN", "POT", "SOD", "TAT"],
-    "RS92-PROFILE-BETA.3": ["BOU", "CAB", "LIN", "POT", "SOD", "TAT"],
+#: File archive page for each GRUAN product
+PRODUCT_PAGES = {
+    "IMS-100-GDP.2": "/data/file-archive/ims-100-gdp2-at-lc",
+    "RS-11G-GDP.1": "/data/file-archive/rs-11g-gdp1-at-lc",
+    "RS41-EDT.1": "/data/file-archive/rs41-edt1-at-lc",
+    "RS41-GDP.1": "/data/file-archive/rs41-gdp1-at-lc",
+    "RS92-EDT.1": "/data/file-archive/rs92-edt1-at-lc",
+    "RS92-GDP.2": "/data/file-archive/rs92-gdp2-at-lc",
 }
+
+#: File name after the file icon in a folder listing, with or without a download link around it
+_FILE_NAME = re.compile(r'<i class="far fa-file me-1"></i>\s*([^\s<]+)')
 
 
 def extract_gruan_time(filename: str) -> tuple[datetime.datetime, int]:
@@ -79,52 +61,140 @@ def extract_gruan_time(filename: str) -> tuple[datetime.datetime, int]:
     return time, revision
 
 
-def _fetch_product_tree(prod: str) -> dict[str, list[str]]:
-    result = {}
-    with ftplib.FTP(FTP_SERVER) as ftp:
-        ftp.login()
-        prod_path = f"{FTP_BASE_PATH}/{prod}"
-        versions = [v.split("/")[-1] for v in ftp.nlst(prod_path)]
-
-        for v in versions:
-            version_path = f"{prod_path}/{v}"
-            sites = [s.split("/")[-1] for s in ftp.nlst(version_path)]
-
-            key = f"{prod}.{int(v.split('-')[-1])}"
-            result[key] = sites
-    return result
+def _tags(content: bytes) -> list[tuple[str, dict[str, str]]]:
+    """Return the start tags of an HTML document by monkey patching HTMLParser."""
+    tags: list[tuple[str, dict[str, str]]] = []
+    parser = html.parser.HTMLParser()
+    parser.handle_starttag = lambda tag, attrs: tags.append((tag, dict(attrs)))  # type: ignore
+    parser.feed(content.decode())
+    return tags
 
 
-@functools.cache
+class _FileArchive:
+    """List and download files in the GRUAN file archive for one product."""
+
+    def __init__(self, page: str, username: str | None, password: str | None) -> None:
+        self.page = page
+        self.username = username
+        self.password = password
+
+        self._cookies = http.cookiejar.CookieJar()
+        handler = urllib.request.HTTPCookieProcessor(self._cookies)
+        self._opener = urllib.request.build_opener(handler)
+        self._logged_in = False
+        self._dirload: dict[str, str] | None = None
+        self._listings: dict[str, bytes] = {}
+
+    def _request(self, url: str, data: dict[str, str] | None = None) -> bytes:
+        """Send a GET request, or a POST request if ``data`` is given, and return the body."""
+        body = None if data is None else urllib.parse.urlencode(data).encode()
+        url = urllib.parse.urljoin(BASE_URL, url)
+        with self._opener.open(url, body, timeout=60) as response:
+            return response.read()
+
+    def _login(self) -> None:
+        """Log in to the GRUAN website, unless already logged in."""
+        if self._logged_in:
+            return
+        self._cookies.clear()
+        tags = _tags(self._request("/user/login"))
+        token = next((a["value"] for _, a in tags if a.get("name") == "__RequestToken"), None)
+        if token is None:
+            raise RuntimeError("No __RequestToken on the GRUAN login page.")
+        data = {
+            "user": self.username or "",
+            "pass": self.password or "",
+            "logintype": "login",
+            "__RequestToken": token,
+        }
+        self._request("/user/login", data)
+        if not any(cookie.name == "fe_typo_user" for cookie in self._cookies):
+            raise PermissionError(
+                "GRUAN login failed. Pass username and password, or set GRUAN_USERNAME "
+                "and GRUAN_PASSWORD."
+            )
+        self._logged_in = True
+        # Listings fetched before logging in have no download links
+        self._listings.clear()
+
+    def listing(self, path: str) -> bytes:
+        """Return the HTML listing of the archive folder ``path``.
+
+        Download links to the files appear only when logged in.
+        """
+        if self._dirload is None:
+            # The product page links to the folders of the product's measurement systems
+            page = self._request(self.page)
+            systems = [a for _, a in _tags(page) if "data-dir" in a]
+            if not systems:
+                raise RuntimeError(f"No GRUAN file archive at {self.page}")
+            self._dirload = systems[0]
+            product = systems[0]["data-dir"].rsplit("/", 1)[0]
+            self._listings[product] = page
+        if path not in self._listings:
+            data = {"dir": path, "currentRecord": self._dirload["data-uid"]}
+            self._listings[path] = self._request(self._dirload["href"], data)
+        return self._listings[path]
+
+    def folders(self, path: str) -> list[str]:
+        """Return the paths of the subfolders of the archive folder ``path``."""
+        prefix = f"{path}/"
+        listing = self.listing(path)
+        tags = _tags(listing)
+        return [a["data-dir"] for _, a in tags if a.get("data-dir", "").startswith(prefix)]
+
+    def files(self, path: str) -> list[str]:
+        """Return the names of the files in the archive folder ``path``."""
+        listing = self.listing(path)
+        return _FILE_NAME.findall(listing.decode())
+
+    def download(self, path: str) -> bytes:
+        """Return the content of the archive file at ``path``."""
+        self._login()
+        folder = path.rsplit("/", 1)[0]
+        listing = self.listing(folder)
+        tags = _tags(listing)
+        link = next((a for _, a in tags if a.get("data-target") == path), None)
+        if link is None:
+            raise FileNotFoundError(f"No GRUAN file at {path}")
+
+        data = {"target": path, "currentRecord": link["data-uid"]}
+        url = self._request(link["href"], data).decode().strip()
+        if not url.startswith(f"{BASE_URL}/"):
+            raise RuntimeError(f"GRUAN download failed for {path}: {url}")
+        return self._request(url)
+
+
+def _site_codes(paths: list[str]) -> list[str]:
+    """Return the GRUAN site codes of measurement system folders such as ``.../LIN-RS-01``."""
+    return sorted({path.rsplit("/", 1)[-1].split("-")[0] for path in paths})
+
+
+def _product_sites(product: str) -> list[str]:
+    """Return the GRUAN sites with data in the file archive for one product."""
+    with urllib.request.urlopen(BASE_URL + PRODUCT_PAGES[product], timeout=60) as response:
+        tags = _tags(response.read())
+    prefix = f"products/{product}/"
+    return _site_codes([a["data-dir"] for _, a in tags if a.get("data-dir", "").startswith(prefix)])
+
+
 def available_sites() -> dict[str, list[str]]:
     """Get a list of available GRUAN sites for each supported product.
 
-    The :attr:`GRUAN.AVAILABLE` is a hardcoded snapshot of this data. The data returned
-    by this function does not change frequently, so it is cached for efficiency.
+    This does not require a gruan.org account.
 
     Returns
     -------
     dict[str, list[str]]
         Mapping of product names to lists of available site identifiers.
     """
-    with ftplib.FTP(FTP_SERVER) as ftp:
-        ftp.login()
-        files = [p.split("/")[-1] for p in ftp.nlst(FTP_BASE_PATH)]
-        products = [p for p in files if "." not in p]  # crude filter to exclude non-directories
-
-    # Compute each product tree in separate thread to speed up retrieval
-    # The FTP server only allows up to 5 connections from the same client
-    out = {}
-    with futures.ThreadPoolExecutor(max_workers=min(len(products), 5)) as tpe:
-        result = tpe.map(_fetch_product_tree, products)
-        for r in result:
-            out.update(r)
-
-    return out
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(PRODUCT_PAGES)) as executor:
+        sites = executor.map(_product_sites, PRODUCT_PAGES)
+        return dict(zip(PRODUCT_PAGES, sites, strict=True))
 
 
 class GRUAN:
-    """Access `GRUAN <https://www.gruan.org/>`_ data over anonymous FTP.
+    """Access `GRUAN <https://www.gruan.org/>`_ data from the GRUAN file archive.
 
     GRUAN is the Global Climate Observing System Reference Upper-Air Network. It provides
     high-quality measurements of atmospheric variables from ground to stratosphere
@@ -135,48 +205,54 @@ class GRUAN:
     Parameters
     ----------
     product : str
-        GRUAN data product. See :attr:`AVAILABLE` for available products. These currently
-        include:
+        GRUAN data product. These currently include:
         - ``RS92-GDP.2``
-        - ``RS92-GDP.1``
-        - ``RS92-PROFILE-BETA.2``
-        - ``RS92-PROFILE-BETA.3``
-        - ``RS41-EDT.1``
+        - ``RS41-GDP.1``
         - ``RS-11G-GDP.1``
+        - ``IMS-100-GDP.2``
+        - ``RS92-EDT.1``
+        - ``RS41-EDT.1``
     site : str
-        GRUAN station identifier. See :attr:`AVAILABLE` for available sites for each product.
+        GRUAN station identifier. See :func:`available_sites` for available sites for each
+        product.
     cachestore : cache.CacheStore | None, optional
         Cache store to use for downloaded files. If not provided, a disk cache store
         will be created under ``gruan/`` in ``PYCONTRAILS_CACHE_DIR``, or in the user
         cache directory if it is not set. Set to ``None`` to disable caching.
+    username : str | None, optional
+        gruan.org account name. If not provided, read from the ``GRUAN_USERNAME``
+        environment variable.
+    password : str | None, optional
+        gruan.org account password. If not provided, read from the ``GRUAN_PASSWORD``
+        environment variable.
 
     Notes
     -----
-    The FTP files have the following hierarchy::
+    Data are read from the `GRUAN file archive <https://www.gruan.org/data/file-archive/>`_.
+    Downloading files with :meth:`get` requires a gruan.org account (register at
+    https://www.gruan.org/user/registration). Listing sites, years and files does not.
+    The file archive is a website without a published API. This class sends the requests
+    that the archive pages send from a browser, so changes to the website can break it.
 
-        /pub/data/gruan/processing/level2/
-            {product-root}/
-                version-{NNN}/
-                    {SITE}/
-                        {YYYY}/
-                            <filename>.nc
+    The file archive has the following hierarchy::
 
-    - {product-root} is the product name without the trailing version integer (e.g. ``RS92-GDP``)
-    - version-{NNN} zero-pads to three digits (suffix ``.2`` -> ``version-002``)
-    - {SITE} is the station code (e.g. ``LIN``)
+        products/
+            {product}/
+                {SITE}-RS-{NN}/
+                    {YYYY}/
+                        <filename>.nc
+
+    - {product} is the product name including its version (e.g. ``RS92-GDP.2``)
+    - {SITE}-RS-{NN} is the measurement system (e.g. ``LIN-RS-01``). A site can have
+      several systems (e.g. ``BAR-RS-01`` and ``BAR-RS-02``); :meth:`years` and
+      :meth:`list_files` combine them.
     - {YYYY} is launch year
-    - Filenames encode launch time and revision (parsed by ``extract_gruan_time``)
-
-    Discovery helpers methods:
-
-        - :attr:`AVAILABLE` or :func:`available_sites` -> products and sites
-        - :meth:`years` -> list available years for (product, site)
-        - :meth:`list_files` -> list available NetCDF files for the given year
-        - :meth:`get` -> download and open a single NetCDF file as an :class:`xarray.Dataset`
+    - Filenames begin with the system and encode launch time and revision (parsed by
+      ``extract_gruan_time``)
 
     Typical workflow:
 
-        1. Inspect :attr:`AVAILABLE` (fast) or call :func:`available_sites` (live)
+        1. Call :func:`available_sites`
         2. Instantiate ``GRUAN(product, site)``
         3. Call ``years()``
         4. Call ``list_files(year)``
@@ -186,9 +262,8 @@ class GRUAN:
 
     # Convenience access to available sites
     available_sites = staticmethod(available_sites)
-    AVAILABLE = AVAILABLE_PRODUCTS_TO_SITES
 
-    __slots__ = ("_ftp", "cachestore", "product", "site")
+    __slots__ = ("_archive", "cachestore", "product", "site")
 
     __marker = object()
 
@@ -197,22 +272,14 @@ class GRUAN:
         product: str,
         site: str,
         cachestore: cache.CacheStore | None = __marker,  # type: ignore[assignment]
+        username: str | None = None,
+        password: str | None = None,
     ) -> None:
-        known = AVAILABLE_PRODUCTS_TO_SITES
-
-        if product not in known:
-            known = available_sites()  # perhaps AVAILABLE_PRODUCTS_TO_SITES is outdated
-            if product not in known:
-                raise ValueError(f"Unknown GRUAN product: {product}. Known products: {list(known)}")
+        if product not in PRODUCT_PAGES:
+            raise ValueError(
+                f"Unknown GRUAN product: {product}. Known products: {list(PRODUCT_PAGES)}"
+            )
         self.product = product
-
-        if site not in known[product]:
-            known = available_sites()  # perhaps AVAILABLE_PRODUCTS_TO_SITES is outdated
-            if site not in known[product]:
-                raise ValueError(
-                    f"Unknown GRUAN site '{site}' for product '{product}'. "
-                    f"Known sites: {known[product]}"
-                )
         self.site = site
 
         if cachestore is self.__marker:
@@ -221,46 +288,45 @@ class GRUAN:
             cachestore = cache.DiskCacheStore(cache_dir=cache_dir)
         self.cachestore = cachestore
 
-        self._ftp: ftplib.FTP | None = None
+        self._archive = _FileArchive(
+            PRODUCT_PAGES[product],
+            username or os.environ.get("GRUAN_USERNAME"),
+            password or os.environ.get("GRUAN_PASSWORD"),
+        )
 
     def __repr__(self) -> str:
         return f"GRUAN(product='{self.product}', site='{self.site}')"
 
-    def _connect(self) -> ftplib.FTP:
-        """Connect to the GRUAN FTP server."""
-        if self._ftp is None or self._ftp.sock is None:
-            self._ftp = ftplib.FTP(FTP_SERVER)
-            self._ftp.login()
-            return self._ftp
-
-        try:
-            self._ftp.pwd()  # check if connection is still alive
-        except (*ftplib.all_errors, ConnectionError):  # type: ignore[misc]
-            # If we encounter any error, reset the connection and retry
-            self._ftp = None
-            return self._connect()
-        return self._ftp
-
     @property
     def base_path_product(self) -> str:
-        """Get the base path for GRUAN data product on the FTP server."""
-        product, version = self.product.rsplit(".")
-        return f"/pub/data/gruan/processing/level2/{product}/version-{version.zfill(3)}"
+        """Get the folder of the GRUAN data product in the file archive."""
+        return f"products/{self.product}"
 
-    @property
-    def base_path_site(self) -> str:
-        """Get the base path for GRUAN data site on the FTP server."""
-        return f"{self.base_path_product}/{self.site}"
+    def _system_folders(self) -> list[str]:
+        """Return the archive folders of the measurement systems at the selected site."""
+        systems = self._archive.folders(self.base_path_product)
+        prefix = f"{self.base_path_product}/{self.site}-"
+        out = [p for p in systems if p.startswith(prefix)]
+        if not out:
+            msg = f"Unknown GRUAN site '{self.site}' for product '{self.product}'."
+            raise ValueError(f"{msg} Known sites: {_site_codes(systems)}")
+        return out
 
     def years(self) -> list[int]:
         """Get a list of available years for the selected product and site."""
-        ftp = self._connect()
-        ftp.cwd(self.base_path_site)
-        years = ftp.nlst()
-        return sorted(int(year) for year in years)
+        return sorted(
+            {
+                int(path.rsplit("/", 1)[-1])
+                for system in self._system_folders()
+                for path in self._archive.folders(system)
+            }
+        )
 
     def list_files(self, year: int | None = None) -> list[str]:
         """List available files for a given year.
+
+        Only the latest data version of each file is listed. The version is the last three
+        digits of the file name, e.g. ``002`` in ``..._1-000-002.nc``.
 
         Parameters
         ----------
@@ -275,20 +341,30 @@ class GRUAN:
         """
         if year is None:
             years = self.years()
-            return sorted(file for y in years for file in self.list_files(y))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+                per_year = executor.map(self.list_files, years)
+                return sorted(file for files in per_year for file in files)
 
-        path = f"{self.base_path_site}/{year}"
-
-        ftp = self._connect()
-        try:
-            ftp.cwd(path)
-        except ftplib.error_perm as e:
+        files = sorted(
+            file
+            for system in self._system_folders()
+            for file in self._archive.files(f"{system}/{year}")
+        )
+        if not files:
             available = self.years()
             if year not in available:
                 msg = f"No data available for year {year}. Available years are: {available}"
-                raise ValueError(msg) from e
-            raise
-        return sorted(ftp.nlst())
+                raise ValueError(msg)
+
+        # Sorted names put the highest version of each file last
+        latest = {file.rsplit("-", 1)[0]: file for file in files}
+        return list(latest.values())
+
+    def _archive_path(self, filename: str) -> str:
+        """Return the path of a GRUAN file in the file archive."""
+        system = filename.split("_", maxsplit=1)[0]
+        year = extract_gruan_time(filename)[0].year
+        return f"{self.base_path_product}/{system}/{year}/{filename}"
 
     def get(self, filename: str) -> xr.Dataset:
         """Download a GRUAN dataset by filename.
@@ -301,7 +377,7 @@ class GRUAN:
         Returns
         -------
         xr.Dataset
-            The GRUAN dataset retrieved from the FTP server. If caching is enabled,
+            The GRUAN dataset retrieved from the file archive. If caching is enabled,
             the file is downloaded to the cache store and loaded from there on subsequent calls.
         """
         if self.cachestore is None:
@@ -309,13 +385,10 @@ class GRUAN:
         return self._get_with_cache(filename)
 
     def _get_no_cache(self, filename: str) -> xr.Dataset:
-        t, _ = extract_gruan_time(filename)
-        path = f"{self.base_path_site}/{t.year}/{filename}"
-
-        ftp = self._connect()
+        content = self._archive.download(self._archive_path(filename))
 
         with tempfile.NamedTemporaryFile(delete_on_close=False) as tmp:
-            ftp.retrbinary(f"RETR {path}", tmp.write)
+            tmp.write(content)
             tmp.close()
             return xr.load_dataset(tmp.name)
 
@@ -327,11 +400,8 @@ class GRUAN:
         if self.cachestore.exists(lpath):
             return xr.open_dataset(lpath)
 
-        t, _ = extract_gruan_time(filename)
-        path = f"{self.base_path_site}/{t.year}/{filename}"
-
-        ftp = self._connect()
+        content = self._archive.download(self._archive_path(filename))
         with open(lpath, "wb") as f:
-            ftp.retrbinary(f"RETR {path}", f.write)
+            f.write(content)
 
         return xr.open_dataset(lpath)
