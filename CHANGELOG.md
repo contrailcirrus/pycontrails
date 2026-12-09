@@ -17,6 +17,7 @@
 - Run doctests alongside the unit tests via the `make pytest` recipe.
 - Read only the necessary model levels in `ERA5ARCO`.
 - Update test workflow and `ChAviation` to use latest ch-aviation files.
+- Speed up `GFSForecast` by downloading only the requested GRIB messages as determined by the `.idx` file, unless `cache_download=True`. In addition, the datalib now downloads four timesteps concurrently.
 
 ## 0.66.1
 

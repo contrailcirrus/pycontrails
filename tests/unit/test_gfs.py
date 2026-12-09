@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import pathlib
 from datetime import datetime
 
 import pytest
+import xarray as xr
 
-from pycontrails import MetVariable
+from pycontrails import DiskCacheStore, MetVariable
 from pycontrails.core.met_var import AirTemperature
-from pycontrails.datalib.gfs import GFS_VARIABLES, GFSForecast
+from pycontrails.datalib.gfs import GFS_VARIABLES, GFSForecast, variables
 
 
 def test_GFS_parameters() -> None:
@@ -157,3 +159,56 @@ def test_GFSForecast_cachepaths() -> None:
 
     assert "20220301-06-0-gfspl0.25.nc" in cachepaths[0]
     assert "20220301-06-1-gfspl0.25.nc" in cachepaths[1]
+
+
+@pytest.mark.network
+def test_GFSForecast_download_messages(tmp_path: pathlib.Path) -> None:
+    """Test that downloading only the requested messages matches downloading the full file."""
+    time = "2022-03-01T03:00:00"
+
+    cachestore = DiskCacheStore(cache_dir=tmp_path / "messages")
+    gfs = GFSForecast(
+        time,
+        variables=["t", "q"],
+        pressure_levels=[250, 300],
+        grid=1.0,
+        cachestore=cachestore,
+    )
+
+    cachestore_full = DiskCacheStore(cache_dir=tmp_path / "full")
+    gfs_full = GFSForecast(
+        time,
+        variables=["t", "q"],
+        pressure_levels=[250, 300],
+        grid=1.0,
+        cachestore=cachestore_full,
+        cache_download=True,
+    )
+
+    met = gfs.open_metdataset()
+    met_full = gfs_full.open_metdataset()
+    assert met.data.sizes == {"longitude": 360, "latitude": 181, "level": 2, "time": 1}
+    xr.testing.assert_identical(met.data, met_full.data)
+
+    # Only the cache_download instance keeps the grib file
+    grib = "gfs.20220301-00-atmos-gfs.t00z.pgrb2.1p00.f003"
+    assert cachestore_full.exists(grib)
+    assert not cachestore.exists(grib)
+
+
+@pytest.mark.network
+def test_GFSForecast_download_radiation(tmp_path: pathlib.Path) -> None:
+    """Test downloading radiation, which is NaN in the 0th step."""
+    gfs = GFSForecast(
+        time=("2022-03-01T00:00:00", "2022-03-01T03:00:00"),
+        variables=[variables.TOAUpwardShortwaveRadiation, variables.TOAUpwardLongwaveRadiation],
+        grid=1.0,
+        cachestore=DiskCacheStore(cache_dir=tmp_path),
+    )
+    with pytest.warns(UserWarning, match="Radiation data is not provided for the 0th step"):
+        met = gfs.open_metdataset()
+
+    assert met.data.sizes == {"longitude": 360, "latitude": 181, "level": 1, "time": 2}
+    for da in met.data.data_vars.values():
+        assert da.isel(time=0).isnull().all()
+        assert da.isel(time=1).notnull().all()

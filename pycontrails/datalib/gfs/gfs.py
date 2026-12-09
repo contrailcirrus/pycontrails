@@ -9,7 +9,7 @@ References
 
 from __future__ import annotations
 
-import contextlib
+import concurrent.futures
 import hashlib
 import logging
 import os
@@ -36,12 +36,37 @@ from pycontrails.utils import dependencies, temp
 from pycontrails.utils.types import DatetimeLike
 
 if TYPE_CHECKING:
+    import collections.abc
+
     import s3fs
 
 logger = logging.getLogger(__name__)
 
 #: Default GFS AWS bucket
 GFS_FORECAST_BUCKET = "noaa-gfs-bdp-pds"
+
+#: Name of each variable in the ``.idx`` file
+_IDX_NAMES = {
+    "t": "TMP",
+    "q": "SPFH",
+    "r": "RH",
+    "gh": "HGT",
+    "u": "UGRD",
+    "v": "VGRD",
+    "w": "VVEL",
+    "icmr": "ICMR",
+    "tcc": "TCDC",
+    "sp": "PRES",
+    "vis": "VIS",
+    "suswrf": "USWRF",
+    "sulwrf": "ULWRF",
+}
+
+#: Level in the ``.idx`` file for each single-level type
+_IDX_LEVELS: dict[str | None, str] = {"surface": "surface", "nominalTop": "top of atmosphere"}
+
+#: Number of timesteps downloaded concurrently
+_MAX_WORKERS = 4
 
 
 class GFSForecast(metsource.MetDataSource):
@@ -82,7 +107,8 @@ class GFSForecast(metsource.MetDataSource):
         Show progress when downloading files from GFS AWS Bucket.
         Defaults to False
     cache_download: bool, optional
-        If True, cache downloaded grib files rather than storing them in a temporary file.
+        If True, download and cache full grib files rather than storing them in a temporary file.
+        If False, download only the grib messages for the requested variables and levels.
         By default, False.
 
     Examples
@@ -354,9 +380,13 @@ class GFSForecast(metsource.MetDataSource):
             f"Downloading GFS forecast for forecast time {self.forecast_time} and timesteps {times}"
         )
 
-        # download grib file for each step file
-        for t in times:
-            self._download_file(t)
+        # Download grib files for several steps concurrently
+        with concurrent.futures.ThreadPoolExecutor(max_workers=_MAX_WORKERS) as executor:
+            targets = executor.map(self._download_grib, times)
+            if self.show_progress:
+                targets = _progress(targets, total=len(times))  # type: ignore[assignment]
+            for t, target in zip(times, targets, strict=True):
+                self._convert_grib(t, target)
 
     @override
     def cache_dataset(self, dataset: xr.Dataset) -> None:
@@ -418,10 +448,11 @@ class GFSForecast(metsource.MetDataSource):
             product="forecast",
         )
 
-    def _download_file(self, t: datetime) -> None:
-        """Download data file for forecast time and step.
+    def _download_grib(self, t: datetime) -> str:
+        """Download the GRIB file for forecast time and step and return its local path.
 
-        Overwrites files if they already exists.
+        If :attr:`cache_download` is False, the file is a temp file that
+        :meth:`_convert_grib` removes.
 
         Parameters
         ----------
@@ -435,7 +466,6 @@ class GFSForecast(metsource.MetDataSource):
         - ``f000 - f384``:
           https://www.nco.ncep.noaa.gov/pmb/products/gfs/gfs.t00z.pgrb2.0p25.f003.shtml
         """
-
         if self.cachestore is None:
             raise ValueError("Cachestore is required to download data")
 
@@ -443,28 +473,54 @@ class GFSForecast(metsource.MetDataSource):
         filename = self.filename(t)
         aws_key = f"{self.forecast_path}/{filename}"
 
-        stack = contextlib.ExitStack()
         if self.cache_download:
             target = self.cachestore.path(aws_key.replace("/", "-"))
+            if self.cachestore.exists(target):
+                return target
         else:
-            target = stack.enter_context(temp.temp_file())
+            target = temp.temp_filename()
 
-        # Hold downloaded file in named temp file
-        with stack:
-            # retrieve data from AWS S3
-            logger.debug(f"Downloading GFS file {filename} from AWS bucket to {target}")
-            if not self.cache_download or not self.cachestore.exists(target):
-                self._make_download(aws_key, target, filename)
+        logger.debug(f"Downloading GFS file {filename} from AWS bucket to {target}")
+        self._make_download(aws_key, target)
+        return target
 
+    def _convert_grib(self, t: datetime, target: str) -> None:
+        """Convert the GRIB file ``target`` for step ``t`` to a netCDF file in the cache.
+
+        Overwrites files if they already exists.
+        """
+        try:
             ds = self._open_gfs_dataset(target, t)
 
             cache_path = self.create_cachepath(t)
             if os.path.exists(cache_path):
                 os.remove(cache_path)
             ds.to_netcdf(cache_path)
+        finally:
+            if not self.cache_download:
+                temp.remove_tempfile(target)
 
-    def _make_download(self, aws_key: str, target: str, filename: str) -> None:
-        """Download a single GRIB file using s3fs.
+    def _grib_messages(self) -> set[tuple[str, str]]:
+        """Return the name and level, as in the ``.idx`` file, of each GRIB message to download."""
+        variables = list(self.variables)  # copy because we append below
+        if TOAUpwardShortwaveRadiation in variables or TOAUpwardLongwaveRadiation in variables:
+            # Visibility replaces radiation in the 0th step (see _open_gfs_dataset)
+            variables.append(Visibility)
+
+        messages: set[tuple[str, str]] = set()
+        for variable in variables:
+            name = _IDX_NAMES[variable.short_name]
+            if variable.level_type == "isobaricInhPa":
+                messages.update((name, f"{level} mb") for level in self.pressure_levels)
+            else:
+                messages.add((name, _IDX_LEVELS[variable.level_type]))
+        return messages
+
+    def _make_download(self, aws_key: str, target: str) -> None:
+        """Download a GRIB file using s3fs.
+
+        If :attr:`cache_download` is True, download the full file. Otherwise download only
+        the GRIB messages for the requested variables and levels.
 
         Parameters
         ----------
@@ -472,8 +528,6 @@ class GFSForecast(metsource.MetDataSource):
             Key under GFS bucket forecast path.
         target : str
             Local filename to write.
-        filename : str
-            Original filename (used for progress label).
         """
         # Lazily import s3fs and create filesystem if needed
         if self.fs is None:
@@ -489,10 +543,35 @@ class GFSForecast(metsource.MetDataSource):
             self.fs = s3fs.S3FileSystem(anon=True)
 
         s3_path = f"s3://{GFS_FORECAST_BUCKET}/{aws_key}"
-        if self.show_progress:
-            _download_with_progress(self.fs, s3_path, target, filename)
-        else:
+        if self.cache_download:
             self.fs.get(s3_path, target)
+            return
+
+        index = self.fs.cat_file(f"{s3_path}.idx").decode()
+        messages = self._grib_messages()
+
+        # Each line is "number:offset:date:name:level:step:"
+        lines = [line.split(":") for line in index.splitlines()]
+        offsets = [int(fields[1]) for fields in lines]
+        starts: list[int] = []
+        ends: list[int | None] = []
+        for i, fields in enumerate(lines):
+            if (fields[3], fields[4]) not in messages:
+                continue
+            end = offsets[i + 1] if i + 1 < len(offsets) else None
+            if ends and ends[-1] == offsets[i]:
+                ends[-1] = end
+            else:
+                starts.append(offsets[i])
+                ends.append(end)
+
+        paths = [s3_path] * len(starts)
+        parts = self.fs.cat_ranges(paths, starts, ends)
+        with open(target, "wb") as f:
+            for part in parts:
+                if isinstance(part, Exception):
+                    raise part
+                f.write(part)
 
     def _open_gfs_dataset(self, filepath: str | pathlib.Path, t: datetime) -> xr.Dataset:
         """Open GFS grib file for one forecast timestep.
@@ -613,42 +692,16 @@ class GFSForecast(metsource.MetDataSource):
         return met.MetDataset(ds, **kwargs)
 
 
-def _download_with_progress(fs: s3fs.S3FileSystem, s3_path: str, target: str, label: str) -> None:
-    """Download with tqdm progress bar using s3fs.
-
-    Parameters
-    ----------
-    fs : s3fs.S3FileSystem
-        Filesystem instance.
-    s3_path : str
-        Full s3 path (s3://bucket/key).
-    target : str
-        Local file path to write.
-    label : str
-        Progress bar label.
-    """
+def _progress[T](iterable: collections.abc.Iterable[T], total: int) -> collections.abc.Iterable[T]:
+    """Wrap ``iterable`` in a tqdm progress bar."""
     try:
         from tqdm import tqdm
     except ModuleNotFoundError as e:
         dependencies.raise_module_not_found_error(
-            name="_download_with_progress function",
+            name="GFSForecast class",
             package_name="tqdm",
             module_not_found_error=e,
             pycontrails_optional_package="gfs",
         )
 
-    # get object size via simple info call
-    info = fs.info(s3_path)
-    filesize = info.get("Size") or info.get("size")
-
-    with (
-        fs.open(s3_path, "rb") as fsrc,
-        open(target, "wb") as fdst,
-        tqdm(total=filesize, unit="B", unit_scale=True, desc=label) as t,
-    ):
-        # stream in chunks
-        chunk = fsrc.read(1024 * 1024)
-        while chunk:
-            fdst.write(chunk)
-            t.update(len(chunk))
-            chunk = fsrc.read(1024 * 1024)
+    return tqdm(iterable, total=total, desc="GFS timesteps")
