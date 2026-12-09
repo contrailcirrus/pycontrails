@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import os
 import pathlib
 import warnings
 from datetime import datetime
@@ -458,6 +459,8 @@ class GFSForecast(metsource.MetDataSource):
             ds = self._open_gfs_dataset(target, t)
 
             cache_path = self.create_cachepath(t)
+            if os.path.exists(cache_path):
+                os.remove(cache_path)
             ds.to_netcdf(cache_path)
 
     def _make_download(self, aws_key: str, target: str, filename: str) -> None:
