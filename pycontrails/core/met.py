@@ -660,7 +660,7 @@ class MetDataset(MetBase[xr.Dataset]):
         if not isinstance(data, xr.Dataset):
             raise TypeError("Input 'data' must be an xarray Dataset")
 
-        self.data = data.copy()
+        self.data = data.copy(deep=False)
         self._preprocess_dims(wrap_longitude)
 
     def __getitem__(self, key: Hashable) -> MetDataArray:
