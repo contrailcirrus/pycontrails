@@ -120,6 +120,7 @@ jobs:
         env:
           GRUAN_USERNAME: ${{ secrets.GRUAN_USERNAME }}
           GRUAN_PASSWORD: ${{ secrets.GRUAN_PASSWORD }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
         run: |
           pip check
           make lint
