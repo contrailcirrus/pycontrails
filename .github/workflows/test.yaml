@@ -117,6 +117,9 @@ jobs:
 
       - name: QC & Test
         shell: bash
+        env:
+          GRUAN_USERNAME: ${{ secrets.GRUAN_USERNAME }}
+          GRUAN_PASSWORD: ${{ secrets.GRUAN_PASSWORD }}
         run: |
           pip check
           make lint
