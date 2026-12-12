@@ -82,6 +82,10 @@ def stac_search(
         page = response.json()
         items.extend(page["features"])
 
+        # Each non-empty page has a next link; we can exit early if we've already fetched everything
+        if len(items) >= page.get("numberMatched", float("inf")):
+            return items
+
         next_link = next((link for link in page["links"] if link["rel"] == "next"), None)
         if next_link is None:
             return items
