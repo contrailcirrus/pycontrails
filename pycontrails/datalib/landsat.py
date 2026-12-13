@@ -151,7 +151,9 @@ def _search(
             "product_id": [item["id"] for item in items],
             "scene_id": [p["landsat:scene_id"] for p in props],
             "platform": [p["platform"] for p in props],
-            "sensing_time": pd.to_datetime([p["datetime"] for p in props]).tz_localize(None),
+            "sensing_time": pd.to_datetime(
+                [p["datetime"] for p in props], format="ISO8601"
+            ).tz_localize(None),
             "sun_elevation": [p["view:sun_elevation"] for p in props],
             "geometry": [shapely.geometry.shape(item["geometry"]) for item in items],
         }
