@@ -575,6 +575,16 @@ def test_sentinel_query(sentinel_base_url: str, sentinel_granule_id: str) -> Non
 
 
 @pytest.mark.network
+def test_sentinel_query_mixed_datetime_formats() -> None:
+    """Test a Sentinel query whose STAC response datetimes mix whole and fractional seconds."""
+    start_time = np.datetime64("2025-06-02T15:00")
+    end_time = np.datetime64("2025-06-02T16:00")
+
+    df = sentinel.query(start_time, end_time)
+    assert pd.Timestamp("2025-06-02T15:05:54") in df["sensing_time"].tolist()
+
+
+@pytest.mark.network
 def test_sentinel_empty_intersection() -> None:
     """Test Sentinel flight intersection that return an empty result."""
     flight = Flight(

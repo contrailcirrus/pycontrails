@@ -153,7 +153,9 @@ def _search(
             "base_url": [_base_url(p) for p in props],
             "granule_id": [_granule_id(p) for p in props],
             "platform": [p["platform"] for p in props],
-            "sensing_time": pd.to_datetime([p["datetime"] for p in props]).tz_localize(None),
+            "sensing_time": pd.to_datetime(
+                [p["datetime"] for p in props], format="ISO8601"
+            ).tz_localize(None),
             "processing_baseline": [p["s2:processing_baseline"] for p in props],
             "sun_elevation": [p["view:sun_elevation"] for p in props],
             "cloud_cover": [p["eo:cloud_cover"] for p in props],
