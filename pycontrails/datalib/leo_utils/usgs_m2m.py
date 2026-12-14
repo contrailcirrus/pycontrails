@@ -4,11 +4,11 @@ The `M2M API <https://m2m.cr.usgs.gov/>`__ is free but requires a
 `USGS EROS Registration System <https://ers.cr.usgs.gov/>`__ account with M2M access and an
 application token.
 
-Set the environment variables ``USGS_M2M_USERNAME`` and ``USGS_M2M_TOKEN`` to the
-ERS username and application token.
+Pass the ERS username and application token to :class:`~pycontrails.datalib.landsat.Landsat`
+as ``username`` and ``token``, or set the environment variables ``USGS_M2M_USERNAME`` and
+``USGS_M2M_TOKEN``.
 """
 
-import os
 import pathlib
 from typing import Any
 
@@ -56,7 +56,7 @@ def _scene_id(product_id: str) -> str:
     return response.json()["properties"]["landsat:scene_id"]
 
 
-def download(product_id: str, sinks: dict[str, str]) -> None:
+def download(product_id: str, sinks: dict[str, str], username: str, token: str) -> None:
     """Download files of a Landsat Collection 2 Level-1 product.
 
     Parameters
@@ -66,16 +66,11 @@ def download(product_id: str, sinks: dict[str, str]) -> None:
     sinks : dict[str, str]
         Map from a file suffix, such as ``"B9.TIF"`` or ``"MTL.txt"``, to the local path
         at which to save the file.
+    username : str
+        ERS username.
+    token : str
+        M2M application token.
     """
-    username = os.environ.get("USGS_M2M_USERNAME")
-    token = os.environ.get("USGS_M2M_TOKEN")
-    if not username or not token:
-        msg = (
-            "Set USGS_M2M_USERNAME and USGS_M2M_TOKEN to download Landsat data from USGS. "
-            "See the pycontrails.datalib.leo_utils.usgs_m2m module documentation."
-        )
-        raise RuntimeError(msg)
-
     scene_id = _scene_id(product_id)
 
     # The M2M entity ID of <product_id>_B9.TIF is L1_<product_id>_B9_TIF
