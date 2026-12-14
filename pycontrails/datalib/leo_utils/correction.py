@@ -303,7 +303,7 @@ def colocate(
     group_by: str | list[str] | None = None,
     variables: list[str] | None = None,
 ) -> pd.DataFrame:
-    """Interpolate each group of waypoints in a vector to the time the satellite imaged it.
+    """Interpolate each group of waypoints in a vector to the scan time of a satellite image.
 
     Each group is interpolated on its first segment over which the waypoint time passes
     the scan time.
