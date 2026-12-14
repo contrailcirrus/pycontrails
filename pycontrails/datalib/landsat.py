@@ -169,7 +169,8 @@ class Landsat:
     ----------
     product_id : str
         Landsat product ID, for example ``"LC09_L1TP_095022_20250601_20250602_02_T1"``.
-        To find scenes at specific locations and times, see :func:`query` and
+        Each instance holds a single product, chosen here rather than in :meth:`get`.
+        To find products at specific locations and times, see :func:`query` and
         :func:`intersect`.
     bands : str | Iterable[str] | None
         Set of bands to retrieve. The 11 possible bands are represented by
