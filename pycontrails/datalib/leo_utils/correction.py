@@ -271,10 +271,10 @@ def estimate_scan_time(
 def parallax_correct(
     vector: GeoVectorDataset, crs: pyproj.CRS, ds_angles: xr.Dataset
 ) -> tuple[npt.NDArray[np.floating], npt.NDArray[np.floating]]:
-    """Return the image coordinates of the waypoints in a vector, corrected for parallax.
+    """Return the CRS coordinates of each waypoint, corrected for parallax.
 
-    Waypoints are projected into the image CRS and corrected with
-    :func:`scan_angle_correction`.
+    Project each waypoint's longitude and latitude into the image CRS, then offset it
+    for the waypoint's altitude and the viewing angles with :func:`scan_angle_correction`.
 
     Parameters
     ----------
@@ -303,10 +303,11 @@ def colocate(
     group_by: str | list[str] | None = None,
     variables: list[str] | None = None,
 ) -> pd.DataFrame:
-    """Interpolate each group of waypoints in a vector to the scan time of a satellite image.
+    """Interpolate each group of waypoints to the scan time of a satellite image.
 
-    Each group is interpolated on its first segment over which the waypoint time passes
-    the scan time.
+    For each group, find the first segment over which ``time - scan_time`` changes
+    sign from negative (or zero) to positive, and interpolate linearly to the zero
+    crossing. Groups with no such sign change are dropped.
 
     Parameters
     ----------
@@ -319,16 +320,16 @@ def colocate(
     group_by : str | list[str] | None, optional
         Columns of ``vector`` that identify groups, for example ``"flight_id"`` for
         flights or ``["flight_id", "waypoint"]`` for advected waypoints. If None,
-        ``vector`` is one group.
+        ``vector`` is considered one group.
     variables : list[str] | None, optional
         Variables of ``vector`` to interpolate to the scan time.
 
     Returns
     -------
     pd.DataFrame
-        One row per group imaged by the satellite, with the ``group_by`` columns, the
-        ``x`` and ``y`` image coordinates, the scan ``time``, and ``longitude``,
-        ``latitude``, ``altitude``, and ``variables`` at that time.
+        The DataFrame has a single row per group with a zero crossing. The columns
+        include those specified by ``group_by`` as well as ``x``, ``y``, ``time``,
+        ``longitude``, ``latitude``, ``altitude`` and ``variables``.
     """
     group_by = [group_by] if isinstance(group_by, str) else group_by or []
     variables = variables or []
@@ -345,7 +346,7 @@ def colocate(
 
     diff = ((df["time"] - df["scan_time"]) / pd.Timedelta(seconds=1)).to_numpy()
 
-    # Find first segment of each group over which the waypoint time passes the scan time
+    # Find first segment of each group over which waypoint time - scan time crosses zero
     i = np.flatnonzero((group[:-1] == group[1:]) & (diff[:-1] <= 0) & (diff[1:] > 0))
     i = i[np.unique(group[i], return_index=True)[1]]
     frac = -diff[i] / (diff[i + 1] - diff[i])
