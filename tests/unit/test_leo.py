@@ -12,7 +12,7 @@ import xarray as xr
 
 from pycontrails.core import Flight, GeoVectorDataset, cache
 from pycontrails.datalib import landsat, sentinel
-from pycontrails.datalib.leo_utils import correction, search, usgs_m2m
+from pycontrails.datalib.leo_utils import correction, search
 from tests import USGS_M2M_CREDENTIALS
 from tests.unit import get_static_path
 
@@ -473,12 +473,16 @@ def test_landsat_colocate_usgs(landsat_cachestore: cache.DiskCacheStore) -> None
     assert abs(t - sensing_time) < np.timedelta64(15, "s")
 
 
-def test_usgs_m2m_credentials(monkeypatch: pytest.MonkeyPatch, landsat_product_id: str) -> None:
+def test_usgs_m2m_credentials(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, landsat_product_id: str
+) -> None:
     """Test that M2M downloads require credentials."""
     monkeypatch.delenv("USGS_M2M_USERNAME", raising=False)
     monkeypatch.delenv("USGS_M2M_TOKEN", raising=False)
-    with pytest.raises(RuntimeError, match="USGS_M2M_USERNAME and USGS_M2M_TOKEN"):
-        usgs_m2m.download(landsat_product_id, {"B9.TIF": "unused"})
+    cachestore = cache.DiskCacheStore(cache_dir=str(tmp_path))
+    handler = landsat.Landsat(landsat_product_id, cachestore=cachestore)
+    with pytest.raises(RuntimeError, match="Pass username and token to Landsat"):
+        handler._fetch(["B9.TIF"])
 
 
 # ===================

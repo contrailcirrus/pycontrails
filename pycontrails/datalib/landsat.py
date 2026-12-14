@@ -14,6 +14,7 @@ Scenes are found with the USGS Landsat `STAC server <https://landsatlook.usgs.go
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 
 import numpy as np
@@ -186,6 +187,12 @@ class Landsat:
         module documentation.
     cachestore : cache.CacheStore | None, optional
         Cache store for Landsat data. If None, a :class:`~pycontrails.DiskCacheStore` is used.
+    username : str | None, optional
+        USGS ERS username for the M2M API. If None, the ``USGS_M2M_USERNAME`` environment
+        variable is used. See :mod:`pycontrails.datalib.leo_utils.usgs_m2m`.
+    token : str | None, optional
+        USGS M2M application token. If None, the ``USGS_M2M_TOKEN`` environment variable
+        is used.
 
     See Also
     --------
@@ -199,6 +206,8 @@ class Landsat:
         bands: str | Iterable[str] | None = None,
         source: str = "usgs",
         cachestore: cache.CacheStore | None = None,
+        username: str | None = None,
+        token: str | None = None,
     ) -> None:
         if not product_id.startswith(("LC08", "LC09")) or not product_id.endswith(
             ("_02_T1", "_02_T2", "_02_RT")
@@ -217,6 +226,8 @@ class Landsat:
         self.bands = _parse_bands(bands)
         _check_band_resolution(self.bands)
         self.source = source
+        self.username = username or os.getenv("USGS_M2M_USERNAME")
+        self.token = token or os.getenv("USGS_M2M_TOKEN")
 
         if cachestore is None:
             cache_root = cache._get_user_cache_dir()
@@ -399,7 +410,14 @@ class Landsat:
             return sinks
 
         if self.source == "usgs":
-            usgs_m2m.download(self.product_id, missing)
+            if not self.username or not self.token:
+                msg = (
+                    "Pass username and token to Landsat, or set USGS_M2M_USERNAME and "
+                    "USGS_M2M_TOKEN, to download Landsat data from USGS. See the "
+                    "pycontrails.datalib.leo_utils.usgs_m2m module documentation."
+                )
+                raise RuntimeError(msg)
+            usgs_m2m.download(self.product_id, missing, self.username, self.token)
             return sinks
 
         fs = gcsfs.GCSFileSystem(requester_pays=True)
