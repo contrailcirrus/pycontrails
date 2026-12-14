@@ -837,50 +837,6 @@ def ice_particle_mass(r_ice_vol: npt.NDArray[np.floating]) -> npt.NDArray[np.flo
     return ((4 / 3) * np.pi * r_ice_vol**3) * constants.rho_ice
 
 
-def phase_relaxation_rate(
-    r_ice_vol: npt.NDArray[np.floating],
-    n_ice_per_vol: npt.NDArray[np.floating],
-    diffusivity_water_vapor: npt.NDArray[np.floating],
-) -> npt.NDArray[np.floating]:
-    """
-    Calculate the contrail phase relaxation rate.
-
-    The phase relaxation rate is the inverse of the time scale over which specific humidity inside
-    a contrail relaxes toward saturation due to sublimation or deposition.
-
-    Parameters
-    ----------
-    r_ice_vol : npt.NDArray[np.floating]
-        Ice particle volume mean radius, [:math:`m`]
-
-    n_ice_per_vol: npt.NDArray[np.floating]
-        Number of ice particles per contrail plume volume, [:math:`m^3`]
-
-    diffusivity_water_vapor: npt.NDArray[np.floating]
-        Molecular diffusivity of water vapor, [:math:`m^2 s^{-1}`]
-
-    Returns
-    -------
-    npt.NDArray[np.floating]
-        Phase relaxation rate, [:math:`s^{-1}`]
-
-    References
-    ----------
-    - :cite:`hallSurvivalIceParticles1976`
-    - :cite:`pruppacherMicrophysicsCloudsPrecipitation2010`
-
-    Notes
-    -----
-    The phase relaxation time scale provided by this function is based on a model
-    for diffusional growth of spherical ice crystals.
-
-    See Also
-    --------
-    :func:`~pycontrails.physics.thermo.diffusivity_water_vapor`
-    """
-    return 4.0 * np.pi * r_ice_vol * n_ice_per_vol * diffusivity_water_vapor
-
-
 def horizontal_diffusivity(
     ds_dz: npt.NDArray[np.floating],
     depth: npt.NDArray[np.floating],
