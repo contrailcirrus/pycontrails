@@ -183,8 +183,9 @@ class Landsat:
         - B10, B11: 30 m (upsampled from true resolution of 100 m)
 
     source : str, optional
-        ``"usgs"`` (default) or ``"gcs"``. See the :mod:`pycontrails.datalib.landsat`
-        module documentation.
+        ``"usgs"`` (default) or ``"gcs"``. **The ``"gcs"`` source is a requester-pays
+        bucket. Downloads are billed to the default project of the Google Cloud
+        credentials.**
     cachestore : cache.CacheStore | None, optional
         Cache store for Landsat data. If None, a :class:`~pycontrails.DiskCacheStore` is used.
     username : str | None, optional
