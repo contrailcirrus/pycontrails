@@ -427,6 +427,14 @@ def forward_azimuth[A: (np.ndarray, float)](
     return dest_lons, dest_lats
 
 
+def unwrap_longitude(longitude: npt.NDArray[np.floating]) -> npt.NDArray[np.floating]:
+    """Unwrap longitude across the antimeridian, leaving nan values in place."""
+    out = longitude.copy()  # copy in order to keep nan values in place
+    finite = np.isfinite(out)
+    out[finite] = np.unwrap(out[finite], period=360.0)
+    return out
+
+
 # ---------------
 # Solar Radiation
 # ---------------

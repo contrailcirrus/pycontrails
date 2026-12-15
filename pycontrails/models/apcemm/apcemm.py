@@ -916,18 +916,10 @@ class APCEMM(models.Model):
         target_time = time[0] + target_elapsed * tick
         elapsed = (traj["time"] - traj["time"][0]) / tick
 
-        # Need to deal with antimeridian crossing.
-        # Detecting antimeridian crossing follows Flight.resample_and_fill,
-        # but rather than applying a variable shift we just convert longitudes to
-        # [0, 360) before interpolating flights that cross the antimeridian,
-        # and un-convert any longitudes above 180 degree after interpolation.
-        lon = traj["longitude"].values
-        min_pos = np.min(lon[lon > 0], initial=np.inf)
-        max_neg = np.max(lon[lon < 0], initial=-np.inf)
-        if (180 - min_pos) + (180 + max_neg) < 180 and min_pos < np.inf and max_neg > -np.inf:
-            lon = np.where(lon < 0, lon + 360, lon)
+        # Unwrap longitude so interpolation crosses the antimeridian correctly
+        lon = geo.unwrap_longitude(traj["longitude"].values)
         interp_lon = np.interp(target_elapsed, elapsed, lon)
-        interp_lon = np.where(interp_lon > 180, interp_lon - 360, interp_lon)
+        interp_lon = (interp_lon + 180.0) % 360.0 - 180.0
 
         interp_lat = np.interp(target_elapsed, elapsed, traj["latitude"].values)
         interp_az = np.interp(target_elapsed, elapsed, traj["azimuth"].values)
