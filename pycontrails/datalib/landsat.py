@@ -470,10 +470,10 @@ def _read(path: str, meta: str, band: str, processing: str) -> xr.DataArray:
 
     if processing == "reflectance":
         mult, add = _read_band_reflectance_rescaling(meta, band)
-        img = np.where(img == 0, np.nan, img * mult + add).astype("float32")
+        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
     if processing in ("radiance", "brightness_temperature"):
         mult, add = _read_band_radiance_rescaling(meta, band)
-        img = np.where(img == 0, np.nan, img * mult + add).astype("float32")
+        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
     if processing == "brightness_temperature":
         k1, k2 = _read_band_thermal_constants(meta, band)
         img = k2 / np.log(k1 / img + 1)

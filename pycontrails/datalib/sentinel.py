@@ -558,7 +558,7 @@ def _read(path: str, granule_meta: str, safe_meta: str, band: str, processing: s
 
     if processing == "reflectance":
         gain, offset = _read_band_reflectance_rescaling(safe_meta, band)
-        img = np.where(img == 0, np.nan, (img + offset) / gain).astype("float32")
+        img = np.where(img == 0, np.nan, (img.astype("float32") + offset) / gain)
 
     tree = ElementTree.parse(granule_meta)
     elem = tree.find(".//HORIZONTAL_CS_CODE")
