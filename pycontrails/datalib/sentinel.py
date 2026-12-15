@@ -62,11 +62,11 @@ except ModuleNotFoundError as exc:
     )
 
 try:
-    from PIL import Image
+    import rasterio
 except ModuleNotFoundError as exc:
     dependencies.raise_module_not_found_error(
         name="sentinel module",
-        package_name="pillow",
+        package_name="rasterio",
         module_not_found_error=exc,
         pycontrails_optional_package="sat",
     )
@@ -553,9 +553,8 @@ def _check_band_resolution(bands: set[str]) -> None:
 
 def _read(path: str, granule_meta: str, safe_meta: str, band: str, processing: str) -> xr.DataArray:
     """Read imagery data from Sentinel-2 files."""
-    Image.MAX_IMAGE_PIXELS = None  # avoid decompression bomb warning
-    with Image.open(path) as src:
-        img = np.asarray(src)
+    with rasterio.open(path) as src:
+        img = src.read(1)
 
     if processing == "reflectance":
         gain, offset = _read_band_reflectance_rescaling(safe_meta, band)
