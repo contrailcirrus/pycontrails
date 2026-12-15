@@ -93,7 +93,6 @@ sat = [
     "cartopy>=0.22",
     "gcsfs>=2022.3",
     "geopandas>=1.1.1",
-    "pillow>=10.3",
     "pyarrow>=5.0",
     "pyproj>=3.5",
     "rasterio>=1.3",
