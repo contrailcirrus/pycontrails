@@ -35,6 +35,7 @@
 - Update test workflow and `ChAviation` to use latest ch-aviation files.
 - Speed up `GFSForecast` by downloading only the requested GRIB messages as determined by the `.idx` file, unless `cache_download=True`. In addition, the datalib now downloads four timesteps concurrently.
 - Deprecate the `copy` parameter on `MetDataset` and `MetDataArray`. The constructors now always format the data as with `copy=True`, without copying arrays that are already in the right format.
+- Speed up the `Sentinel` interface by downloading metadata files concurrently.
 
 ## 0.66.1
 
