@@ -6,6 +6,7 @@ STAC server, which lists Sentinel products from November 2016 onward.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Iterable
 from typing import Any
 from xml.etree import ElementTree
@@ -450,27 +451,19 @@ class Sentinel:
         Note that two XML files must be retrieved: one inside the GRANULE
         subdirectory, and one at the top level of the SAFE archive.
         """
-        fs = self.fs
-        base_url = self.base_url
-        granule_id = self.granule_id
-
-        url = f"{base_url}/GRANULE/{granule_id}/MTD_TL.xml"
-        granule_sink = self.cachestore.path(url.removeprefix(GCP_STRIP_PREFIX))
-        if not self.cachestore.exists(granule_sink):
-            fs.get(url, granule_sink)
-
-        url = f"{base_url}/MTD_MSIL1C.xml"
-        safe_sink = self.cachestore.path(url.removeprefix(GCP_STRIP_PREFIX))
-        if not self.cachestore.exists(safe_sink):
-            fs.get(url, safe_sink)
-
+        granule_sink, safe_sink, _, _ = self._meta_paths
         return granule_sink, safe_sink
 
     def _get_correction_meta(self) -> tuple[str, str]:
-        """Download Sentinel-2 metadata files and return path to cached files.
+        """Download the datastrip metadata and the B03 detector mask and return their paths."""
+        _, _, datastrip_sink, detector_band_sink = self._meta_paths
+        return datastrip_sink, detector_band_sink
 
-        Note that two XML files must be retrieved: one inside the GRANULE
-        subdirectory, and one at the top level of the SAFE archive.
+    @functools.cached_property
+    def _meta_paths(self) -> tuple[str, str, str, str]:
+        """Download the granule, SAFE and datastrip metadata and the B03 detector mask concurrently.
+
+        Return the paths of the cached files.
         """
         fs = self.fs
         base_url = self.base_url
@@ -486,10 +479,6 @@ class Sentinel:
             raise RuntimeError(f"Multiple DATASTRIP MTD_MDS.xml files found: {matches}")
 
         datastrip_id = matches[0].split("/")[-1].replace("_$folder$", "")
-        url = f"{base_url}/DATASTRIP/{datastrip_id}/MTD_DS.xml"
-        datastrip_sink = self.cachestore.path(url.removeprefix(GCP_STRIP_PREFIX))
-        if not self.cachestore.exists(datastrip_sink):
-            fs.get(url, datastrip_sink)
 
         # Path to the QI_DATA folder
         qi_data_url = f"{base_url}/GRANULE/{granule_id}/QI_DATA/"
@@ -513,13 +502,22 @@ class Sentinel:
             if mask_file:
                 break
 
-        if mask_file is not None:
-            # Path where the file will be cached
-            detector_band_sink = self.cachestore.path(mask_file.removeprefix(GCP_STRIP_PREFIX))
-            if not self.cachestore.exists(detector_band_sink):
-                fs.get(mask_file, detector_band_sink)
+        if mask_file is None:
+            raise FileNotFoundError(f"No .jp2 or .gml detector mask found in {qi_data_url}")
 
-        return datastrip_sink, detector_band_sink
+        urls = [
+            f"{base_url}/GRANULE/{granule_id}/MTD_TL.xml",
+            f"{base_url}/MTD_MSIL1C.xml",
+            f"{base_url}/DATASTRIP/{datastrip_id}/MTD_DS.xml",
+            mask_file,
+        ]
+        sinks = [self.cachestore.path(url.removeprefix(GCP_STRIP_PREFIX)) for url in urls]
+        missing = [i for i, sink in enumerate(sinks) if not self.cachestore.exists(sink)]
+        if missing:
+            fs.get([urls[i] for i in missing], [sinks[i] for i in missing])
+
+        granule_sink, safe_sink, datastrip_sink, detector_band_sink = sinks
+        return granule_sink, safe_sink, datastrip_sink, detector_band_sink
 
 
 def _parse_bands(bands: str | Iterable[str] | None) -> set[str]:
