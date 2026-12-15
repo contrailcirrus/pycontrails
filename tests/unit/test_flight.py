@@ -796,8 +796,7 @@ def test_interpolation_edge_cases(shift: int, freq: str) -> None:
         time=pd.date_range("2022-01-01", "2022-01-01T03", 20),
     )
     fl["longitude"][3] = np.nan  # make test more interesting
-    with pytest.warns(UserWarning, match="Anti-meridian crossings can't be reliably detected"):
-        fl2 = fl.resample_and_fill(freq)
+    fl2 = fl.resample_and_fill(freq)
     jump = np.nonzero(np.diff(fl2["longitude"]) < 0)[0]
     if shift == -180:
         assert jump.size == 0
@@ -947,7 +946,7 @@ def test_interpolation_zipper(where: str, direction: str, period: int) -> None:
 
 @pytest.mark.parametrize("direction", ["east", "west"])
 def test_consecutive_antimeridian_cross(direction: str) -> None:
-    """Test error on consecutive antimeridian crossings in the same direction."""
+    """Test resampling a flight that crosses the antimeridian twice in the same direction."""
     n = 100
     if direction == "east":
         longitude = np.linspace(90, 90 + 540, n)
@@ -962,13 +961,19 @@ def test_consecutive_antimeridian_cross(direction: str) -> None:
         altitude=np.full(n, 10000),
         time=pd.date_range("2022-01-01", "2022-01-01T10", n),
     )
-    with pytest.raises(ValueError, match="Cannot handle consecutive"):
-        fl.resample_and_fill("5s")
+
+    # The speed of this flight is 54 deg/hour, which is around 8340 m / 5s
+    fl2 = fl.resample_and_fill("5s")
+    assert np.all(fl2["longitude"] < 180.0)
+    assert np.all(fl2["longitude"] >= -180.0)
+    assert np.all(np.isfinite(fl2["longitude"]))
+    assert np.all(fl2.segment_length()[:-1] < 8500.0)
+    assert np.all(fl2.segment_length()[:-1] > 8200.0)
 
 
 @pytest.mark.parametrize("direction", ["east", "west"])
-def test_no_viable_antimeridian_shift(direction: str) -> None:
-    """Test error for resampling flights that span 360 degrees longitude."""
+def test_full_circle_antimeridian_cross(direction: str) -> None:
+    """Test resampling a flight that spans 360 degrees longitude."""
     n = 100
     if direction == "east":
         longitude = np.linspace(0, 360, n)
@@ -983,8 +988,14 @@ def test_no_viable_antimeridian_shift(direction: str) -> None:
         altitude=np.full(n, 10000),
         time=pd.date_range("2022-01-01", "2022-01-01T06", n),
     )
-    with pytest.raises(ValueError, match="Cannot handle flight that spans"):
-        fl.resample_and_fill("5s")
+
+    # The speed of this flight is 60 deg/hour, which is around 9270 m / 5s
+    fl2 = fl.resample_and_fill("5s")
+    assert np.all(fl2["longitude"] < 180.0)
+    assert np.all(fl2["longitude"] >= -180.0)
+    assert np.all(np.isfinite(fl2["longitude"]))
+    assert np.all(fl2.segment_length()[:-1] < 9400.0)
+    assert np.all(fl2.segment_length()[:-1] > 9100.0)
 
 
 @pytest.mark.parametrize("direction", ["east", "west"])
