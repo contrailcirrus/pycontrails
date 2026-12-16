@@ -143,7 +143,11 @@ def parse_viewing_incidence_angles(
     return total_zenith, total_azimuth
 
 
-def parse_high_res_detector_mask(metadata_path: str, scale: int = 10) -> npt.NDArray[np.integer]:
+def parse_high_res_detector_mask(
+    metadata_path: str,
+    tile_metadata_path: str,
+    scale: int = 10,
+) -> npt.NDArray[np.integer]:
     """
     Load in the detector mask from either JP2 or GML file.
 
@@ -157,6 +161,8 @@ def parse_high_res_detector_mask(metadata_path: str, scale: int = 10) -> npt.NDA
     ----------
     metadata_path : str
         Path to metadata file (.jp2 or .gml).
+    tile_metadata_path : str
+        Path to the tile metadata XML file (MTD_TL.xml), which places the GML polygons.
     scale : int
         Factor by which to lower the resolution.
 
@@ -213,32 +219,17 @@ def parse_high_res_detector_mask(metadata_path: str, scale: int = 10) -> npt.NDA
 
         gdf["detector_id"] = gdf["gml_id"].apply(_extract_detector_id)
 
-        # Calculate bounding box and raster size
-        minx, miny, maxx, maxy = gdf.total_bounds
+        # Rasterize the detector polygons on the 10 m grid of the tile
+        x, y = read_image_coordinates(tile_metadata_path, "B03")
         resolution = 10 * scale
-
-        transform = rasterio.transform.from_origin(minx, maxy, resolution, resolution)
-
-        # Create an emmpty instance for the full grid
-        full_width = 10980 // scale
-        full_height = 10980 // scale
-        mask_full = np.full((full_height, full_width), 0, dtype="uint8")
-
-        # Rasterize detector polygons
-        local_width = int((maxx - minx) / resolution)
-        local_height = int((maxy - miny) / resolution)
-        local_mask = rasterio.features.rasterize(
+        transform = rasterio.transform.from_origin(x[0], y[0], resolution, resolution)
+        return rasterio.features.rasterize(
             [(geom, det_id) for geom, det_id in zip(gdf.geometry, gdf.detector_id, strict=False)],
-            out_shape=(local_height, local_width),
+            out_shape=(y.size // scale, x.size // scale),
             transform=transform,
             fill=0,
-            dtype="int32",
+            dtype="uint8",
         )
-
-        # Insert local raster into top-left corner of full grid
-        mask_full[:local_height, :local_width] = local_mask.astype("uint8")
-
-        return mask_full
 
     raise ValueError(f"Unsupported file extension: {file_ext}. Expected .jp2 or .gml.")
 
@@ -335,7 +326,9 @@ def parse_high_res_viewing_incidence_angles(
         )
 
     # Load the detector mask
-    detector_mask = parse_high_res_detector_mask(detector_band_metadata_path, scale=scale)
+    detector_mask = parse_high_res_detector_mask(
+        detector_band_metadata_path, tile_metadata_path, scale=scale
+    )
     if detector_mask is None:
         raise ValueError("Detector mask could not be parsed.")
 
@@ -550,7 +543,9 @@ def get_detector_id(
     """
     x, y = np.atleast_1d(x, y)
 
-    detector_mask = parse_high_res_detector_mask(detector_band_metadata_path, scale=10)
+    detector_mask = parse_high_res_detector_mask(
+        detector_band_metadata_path, tile_metadata_path, scale=10
+    )
 
     height, width = detector_mask.shape
 
