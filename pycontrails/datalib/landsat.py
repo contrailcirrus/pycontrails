@@ -309,6 +309,12 @@ class Landsat:
         paths = self._fetch(["VZA.TIF", "VAA.TIF", "MTL.txt"])
         return _read_viewing_angles(paths["VZA.TIF"], paths["VAA.TIF"], paths["MTL.txt"])
 
+    def get_detector_mask(self) -> xr.DataArray:
+        """Return the detector mask: 1 for odd-detector pixels, 2 for even, 0 where VAA is NaN."""
+        vaa = self.get_viewing_angle_metadata()["VAA"]
+        is_odd = lm.is_odd_detector(vaa, self.get_ephemeris(), self.get_crs())
+        return xr.where(vaa.isnull(), 0, xr.where(is_odd, 1, 2)).astype(np.uint8)
+
     def get_ephemeris(self) -> pd.DataFrame:
         """Return the satellite ephemeris from the angle coefficient (ANG) file."""
         path = self._fetch(["ANG.txt"])["ANG.txt"]
