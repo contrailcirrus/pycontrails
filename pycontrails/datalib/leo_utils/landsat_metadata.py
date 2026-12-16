@@ -253,6 +253,16 @@ def parse_ephemeris_landsat(ang_content: str) -> pd.DataFrame:
     return pd.DataFrame(arrays)
 
 
+def is_odd_detector(
+    vaa: npt.ArrayLike, ephemeris: pd.DataFrame, utm_crs: pyproj.CRS
+) -> npt.NDArray[np.bool_]:
+    """Determine pixels scanned by odd detectors."""
+    ephemeris_utm = correction.ephemeris_ecef_to_utm(ephemeris, utm_crs)
+    eph_angle_radians = -np.arctan2(ephemeris_utm["y"].diff(), ephemeris_utm["x"].diff())
+    avg_eph_angle = (eph_angle_radians * 180.0 / np.pi).mean()
+    return (vaa > avg_eph_angle) | (vaa < avg_eph_angle - 180.0)
+
+
 def get_time_delay_detector(
     ds: xr.Dataset,
     ephemeris: pd.DataFrame,
@@ -283,13 +293,9 @@ def get_time_delay_detector(
     """
     x, y = np.atleast_1d(x, y)
 
-    ephemeris_utm = correction.ephemeris_ecef_to_utm(ephemeris, utm_crs)
-    eph_angle_radians = -np.arctan2(ephemeris_utm["y"].diff(), ephemeris_utm["x"].diff())
-    avg_eph_angle = (eph_angle_radians * 180.0 / np.pi).mean()
-
     vaa = ds["VAA"].interp(x=xr.DataArray(x, dims="points"), y=xr.DataArray(y, dims="points"))
 
-    is_odd = np.isfinite(vaa) & ((vaa > avg_eph_angle) | (vaa < avg_eph_angle - 180.0))
+    is_odd = np.isfinite(vaa) & is_odd_detector(vaa, ephemeris, utm_crs)
     is_even = np.isfinite(vaa) & ~is_odd
 
     out = np.full(x.shape, fill_value=np.timedelta64("NaT", "ns"), dtype="timedelta64[ns]")
