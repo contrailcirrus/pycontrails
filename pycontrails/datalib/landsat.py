@@ -297,7 +297,9 @@ class Landsat:
 
         return xr.Dataset(data)
 
-    def rescale(self, raw: npt.NDArray, band: str, processing: str) -> npt.NDArray:
+    def rescale(
+        self, raw: npt.NDArray[np.uint16], band: str, processing: str
+    ) -> npt.NDArray[np.uint16] | npt.NDArray[np.floating]:
         """Convert raw values of a band to the processing of :meth:`get`."""
         meta = self._fetch(["MTL.txt"])["MTL.txt"]
         return _rescale(raw, meta, band, processing)
@@ -502,19 +504,22 @@ def _read(path: str, meta: str, band: str, processing: str) -> xr.DataArray:
     return da
 
 
-def _rescale(img: npt.NDArray, meta: str, band: str, processing: str) -> npt.NDArray:
+def _rescale(
+    img: npt.NDArray[np.uint16], meta: str, band: str, processing: str
+) -> npt.NDArray[np.uint16] | npt.NDArray[np.floating]:
     """Convert raw values of a band to the processing, with nan where the raw value is 0."""
+    out: npt.NDArray[np.uint16] | npt.NDArray[np.floating] = img
     if processing == "reflectance":
         mult, add = _read_band_reflectance_rescaling(meta, band)
-        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
+        out = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
     if processing in ("radiance", "brightness_temperature"):
         mult, add = _read_band_radiance_rescaling(meta, band)
-        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
+        out = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
     if processing == "brightness_temperature":
         k1, k2 = _read_band_thermal_constants(meta, band)
-        img = k2 / np.log(k1 / img + 1)
+        out = k2 / np.log(k1 / img + 1)
 
-    return img
+    return out
 
 
 def _read_viewing_angles(vza_path: str, vaa_path: str, meta: str) -> xr.Dataset:
