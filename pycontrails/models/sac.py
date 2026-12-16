@@ -144,11 +144,11 @@ class SAC(Model):
             ei_h2o = fuel.ei_h2o
             q_fuel = fuel.q_fuel
 
-        G = slope_mixing_line(specific_humidity, air_pressure, engine_efficiency, ei_h2o, q_fuel)
-        T_sat_liquid_ = T_sat_liquid(G)
-        rh_crit_sac = rh_critical_sac(air_temperature, T_sat_liquid_, G)
+        G = slope_mixing_line(specific_humidity, air_pressure, engine_efficiency, ei_h2o, q_fuel)  # type: ignore[type-var]
+        T_sat_liquid_ = T_sat_liquid(G)  # type: ignore[type-var]
+        rh_crit_sac = rh_critical_sac(air_temperature, T_sat_liquid_, G)  # type: ignore[type-var]
         rh = thermo.rh(specific_humidity, air_temperature, air_pressure)  # type: ignore[type-var]
-        sac_ = sac(rh, rh_crit_sac)
+        sac_ = sac(rh, rh_crit_sac)  # type: ignore[type-var]
 
         # Attaching some intermediate artifacts onto the source
         self.source["G"] = G
@@ -204,7 +204,7 @@ def slope_mixing_line[A: (np.ndarray, xr.DataArray)](
         Slope of the mixing line in a temperature-humidity diagram, [:math:`Pa \ K^{-1}`]
     """
     c_pm = thermo.c_pm(specific_humidity)  # Often taken as 1004 (= constants.c_pd)
-    return (ei_h2o * c_pm * air_pressure) / (constants.epsilon * q_fuel * (1.0 - engine_efficiency))  # type: ignore[return-value]
+    return (ei_h2o * c_pm * air_pressure) / (constants.epsilon * q_fuel * (1.0 - engine_efficiency))
 
 
 def T_sat_liquid[A: (np.ndarray, xr.DataArray)](G: A) -> A:
@@ -240,16 +240,8 @@ def T_sat_liquid[A: (np.ndarray, xr.DataArray)](G: A) -> A:
 
     The formula used here is taken from equation (31).
     """
-    # FIXME: Presently, mypy is not aware that numpy ufuncs will return `xr.DataArray``
-    # when xr.DataArray is passed in. This will get fixed at some point in the future
-    # as `numpy` their typing patterns, after which the "type: ignore" comment can
-    # get ripped out.
-    # We could explicitly check for `xr.DataArray` then use `xr.apply_ufunc`, but
-    # this only renders our code more boilerplate and less performant.
-    # This comment is pasted several places in `pycontrails` -- they should all be
-    # addressed at the same time.
     log_ = np.log(G - 0.053)
-    return -46.46 - constants.absolute_zero + 9.43 * log_ + 0.72 * log_**2  # type: ignore[return-value]
+    return -46.46 - constants.absolute_zero + 9.43 * log_ + 0.72 * log_**2
 
 
 def T_sat_liquid_high_accuracy[A: (np.ndarray, xr.DataArray)](

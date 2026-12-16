@@ -154,7 +154,7 @@ class HumidityScaling(models.Model):
         T = self.source.data["air_temperature"]
         kwargs = self._scale_kwargs()
 
-        q, rhi = self.scale(q, T, p, **kwargs)
+        q, rhi = self.scale(q, T, p, **kwargs)  # type: ignore[type-var]
         self.source.update(specific_humidity=q, rhi=rhi)
 
         return self.source

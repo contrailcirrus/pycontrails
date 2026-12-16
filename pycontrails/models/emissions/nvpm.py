@@ -214,8 +214,8 @@ def nvpm_emission_profiles_t4_t2(
     k_mass = nvpm_mass_fuel_correction_icao_annex_16(hydrogen_content, thrust_setting)
     k_num = nvpm_number_fuel_correction_icao_annex_16(hydrogen_content, thrust_setting)
 
-    nvpm_ei_m_interp = EmissionsProfileInterpolator(xp=t4_t2, fp=nvpm_ei_m * k_mass)
-    nvpm_ei_n_interp = EmissionsProfileInterpolator(xp=t4_t2, fp=nvpm_ei_n * k_num)
+    nvpm_ei_m_interp = EmissionsProfileInterpolator(xp=t4_t2, fp=nvpm_ei_m * k_mass)  # type: ignore[arg-type]
+    nvpm_ei_n_interp = EmissionsProfileInterpolator(xp=t4_t2, fp=nvpm_ei_n * k_num)  # type: ignore[arg-type]
     return nvpm_ei_m_interp, nvpm_ei_n_interp
 
 
