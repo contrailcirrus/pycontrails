@@ -309,7 +309,7 @@ class SyntheticFlight:
         )
         longitude = np.asarray(result.lons)
         latitude = np.asarray(result.lats)
-        if geo.haversine(longitude[-1], latitude[-1], *dest) > m_per_timestep:
+        if geo.haversine(longitude[-1], latitude[-1], *dest) > m_per_timestep:  # type: ignore[type-var]
             logger.debug(
                 "Synthetic flight did not arrive at destination. "
                 "This is likely due to overriding npts."
