@@ -297,6 +297,11 @@ class Landsat:
 
         return xr.Dataset(data)
 
+    def rescale(self, raw: npt.NDArray, band: str, processing: str) -> npt.NDArray:
+        """Convert raw values of a band to the processing of :meth:`get`."""
+        meta = self._fetch(["MTL.txt"])["MTL.txt"]
+        return _rescale(raw, meta, band, processing)
+
     def get_viewing_angle_metadata(self) -> xr.Dataset:
         """Return the viewing zenith (``VZA``) and azimuth (``VAA``) angles in degrees."""
         paths = self._fetch(["VZA.TIF", "VAA.TIF", "MTL.txt"])
@@ -468,15 +473,7 @@ def _read(path: str, meta: str, band: str, processing: str) -> xr.DataArray:
         img = src.read(1)
         crs = pyproj.CRS.from_epsg(src.crs.to_epsg())
 
-    if processing == "reflectance":
-        mult, add = _read_band_reflectance_rescaling(meta, band)
-        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
-    if processing in ("radiance", "brightness_temperature"):
-        mult, add = _read_band_radiance_rescaling(meta, band)
-        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
-    if processing == "brightness_temperature":
-        k1, k2 = _read_band_thermal_constants(meta, band)
-        img = k2 / np.log(k1 / img + 1)
+    img = _rescale(img, meta, band, processing)
 
     x, y = _read_image_coordinates(meta, band)
 
@@ -503,6 +500,21 @@ def _read(path: str, meta: str, band: str, processing: str) -> xr.DataArray:
     da["x"].attrs = {"long_name": "easting", "units": "m"}
     da["y"].attrs = {"long_name": "northing", "units": "m"}
     return da
+
+
+def _rescale(img: npt.NDArray, meta: str, band: str, processing: str) -> npt.NDArray:
+    """Convert raw values of a band to the processing, with nan where the raw value is 0."""
+    if processing == "reflectance":
+        mult, add = _read_band_reflectance_rescaling(meta, band)
+        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
+    if processing in ("radiance", "brightness_temperature"):
+        mult, add = _read_band_radiance_rescaling(meta, band)
+        img = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
+    if processing == "brightness_temperature":
+        k1, k2 = _read_band_thermal_constants(meta, band)
+        img = k2 / np.log(k1 / img + 1)
+
+    return img
 
 
 def _read_viewing_angles(vza_path: str, vaa_path: str, meta: str) -> xr.Dataset:
