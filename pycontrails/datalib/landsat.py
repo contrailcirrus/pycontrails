@@ -523,7 +523,7 @@ def _rescale(
         out = np.where(img == 0, np.nan, img.astype("float32") * mult + add)
     if processing == "brightness_temperature":
         k1, k2 = _read_band_thermal_constants(meta, band)
-        out = k2 / np.log(k1 / img + 1)
+        out = k2 / np.log(k1 / out + 1)
 
     return out
 
