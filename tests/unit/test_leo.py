@@ -553,6 +553,32 @@ def test_sentinel_colocate_flight(sentinel_cachestore: cache.DiskCacheStore) -> 
 
 
 @pytest.mark.network
+def test_sentinel_scan_time_far_datastrip_start(sentinel_cachestore: cache.DiskCacheStore) -> None:
+    """Test the scan time of a granule whose datastrip starts far east of its UTM zone.
+
+    This test previously failed on pycontrails v0.66.1
+    """
+    base_url = (
+        "gs://gcp-public-data-sentinel-2/tiles/32/T/QN/"
+        "S2A_MSIL1C_20220902T095601_N0400_R122_T32TQN_20220902T120023.SAFE"
+    )
+    granule_id = "L1C_T32TQN_A037585_20220902T095628"
+    handler = sentinel.Sentinel(base_url, granule_id, cachestore=sentinel_cachestore)
+
+    # The center of the image
+    ds = handler.get_viewing_angle_metadata()
+    x = np.array([ds["x"].mean().item()])
+    y = np.array([ds["y"].mean().item()])
+
+    # Interpolate along the ephemeris to estimate the scan time (previously this raised ValueError)
+    scan_time = correction.estimate_scan_time(handler.get_ephemeris(), handler.get_crs(), x, y)
+
+    # Check that the scan time is close to the nominal sensing time
+    sensing_time = handler.get_sensing_time().to_datetime64()
+    assert abs(scan_time[0] - sensing_time) < np.timedelta64(3, "s")
+
+
+@pytest.mark.network
 def test_sentinel_empty_query() -> None:
     """Test Sentinel imagery query that returns an empty result."""
     start_time = np.datetime64("2019-01-01 00:00:00")
