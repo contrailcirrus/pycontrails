@@ -268,7 +268,9 @@ class Sentinel:
         data = {band: self._get(band, reflective) for band in self.bands}
         return xr.Dataset(data)
 
-    def rescale(self, raw: npt.NDArray, band: str, processing: str = "reflectance") -> npt.NDArray:
+    def rescale(
+        self, raw: npt.NDArray[np.uint16], band: str, processing: str = "reflectance"
+    ) -> npt.NDArray[np.uint16] | npt.NDArray[np.floating]:
         """Convert raw values of a band to the processing of :meth:`get`."""
         _, safe_meta_path = self._get_meta()
         return _rescale(raw, safe_meta_path, band, processing)
@@ -557,12 +559,15 @@ def _check_band_resolution(bands: set[str]) -> None:
         raise ValueError(msg)
 
 
-def _rescale(img: npt.NDArray, safe_meta: str, band: str, processing: str) -> npt.NDArray:
+def _rescale(
+    img: npt.NDArray[np.uint16], safe_meta: str, band: str, processing: str
+) -> npt.NDArray[np.uint16] | npt.NDArray[np.floating]:
     """Convert raw values of a band to the processing, with nan where the raw value is 0."""
+    out: npt.NDArray[np.uint16] | npt.NDArray[np.floating] = img
     if processing == "reflectance":
         gain, offset = _read_band_reflectance_rescaling(safe_meta, band)
-        img = np.where(img == 0, np.nan, (img.astype("float32") + offset) / gain)
-    return img
+        out = np.where(img == 0, np.nan, (img.astype("float32") + offset) / gain)
+    return out
 
 
 def _read(path: str, granule_meta: str, safe_meta: str, band: str, processing: str) -> xr.DataArray:
