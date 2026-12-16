@@ -338,6 +338,24 @@ def test_landsat_get_thermal_bands(
 
 @pytest.mark.network
 @pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@pytest.mark.parametrize(
+    ("band", "processing"), [("B9", "reflectance"), ("B11", "brightness_temperature")]
+)
+def test_landsat_rescale(
+    landsat_cachestore: cache.DiskCacheStore, landsat_product_id: str, band: str, processing: str
+) -> None:
+    """Test that rescaling a subset of raw values matches the same subset of processed data."""
+    downloader = landsat.Landsat(landsat_product_id, cachestore=landsat_cachestore, bands=[band])
+
+    raw = downloader.get(reflective="raw", thermal="raw")[band].values[::50, ::50]
+    processed = downloader.get()[band].values[::50, ::50]
+
+    rescaled = downloader.rescale(raw, band, processing)
+    np.testing.assert_array_equal(rescaled, processed, strict=True)
+
+
+@pytest.mark.network
+@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
 def test_landsat_generate_true_color_rgb(
     landsat_cachestore: cache.DiskCacheStore, landsat_product_id: str
 ) -> None:
@@ -712,6 +730,21 @@ def test_sentinel_get_reflective_bands(
     assert da.attrs["units"] == ("none" if processing == "raw" else "nondim")
 
     ds.close()
+
+
+@pytest.mark.network
+def test_sentinel_rescale(
+    sentinel_cachestore: cache.DiskCacheStore, sentinel_base_url: str, sentinel_granule_id: str
+) -> None:
+    """Test that rescaling a subset of raw values matches the same subset of processed data."""
+    downloader = sentinel.Sentinel(
+        sentinel_base_url, sentinel_granule_id, cachestore=sentinel_cachestore, bands=["B03"]
+    )
+
+    raw = downloader.get(reflective="raw")["B03"].values[::50, ::50]
+    processed = downloader.get()["B03"].values[::50, ::50]
+
+    np.testing.assert_array_equal(downloader.rescale(raw, "B03"), processed, strict=True)
 
 
 @pytest.mark.network
