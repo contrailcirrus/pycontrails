@@ -172,7 +172,8 @@ def _base_url(props: dict[str, Any]) -> str:
     band = props["mgrs:latitude_band"]
     square = props["mgrs:grid_square"]
     product = props["s2:product_uri"]
-    return f"{GCP_STRIP_PREFIX}tiles/{zone}/{band}/{square}/{product}"
+    # Need to zero-pad the UTM zone (tiles/05/..., not tiles/5/...)
+    return f"{GCP_STRIP_PREFIX}tiles/{zone:02d}/{band}/{square}/{product}"
 
 
 def _granule_id(props: dict[str, Any]) -> str:
@@ -474,9 +475,9 @@ class Sentinel:
         pattern = f"{base_url}/DATASTRIP/*"
         matches = fs.glob(pattern)
         if not matches:
-            raise FileNotFoundError(f"No DATASTRIP MTD_MDS.xml file found at pattern: {pattern}")
+            raise FileNotFoundError(f"No DATASTRIP folder found at pattern: {pattern}")
         if len(matches) > 2:
-            raise RuntimeError(f"Multiple DATASTRIP MTD_MDS.xml files found: {matches}")
+            raise RuntimeError(f"Multiple DATASTRIP folders found: {matches}")
 
         datastrip_id = matches[0].split("/")[-1].replace("_$folder$", "")
 
