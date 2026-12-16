@@ -23,6 +23,7 @@ from pycontrails.datalib.leo_utils.sentinel_metadata import (
     get_detector_id,
     get_time_delay_detectors,
     parse_ephemeris_sentinel,
+    parse_high_res_detector_mask,
     parse_high_res_viewing_incidence_angles,
     parse_sensing_time,
     parse_sentinel_crs,
@@ -308,6 +309,17 @@ class Sentinel:
         granule_sink, _ = self._get_meta()
         _, detector_band_sink = self._get_correction_meta()
         return get_detector_id(detector_band_sink, granule_sink, x, y)
+
+    def get_detector_mask(self) -> xr.DataArray:
+        """Return the ID (1 to 12) of the detector that scanned each 10 m pixel, else 0.
+
+        The IDs come from the B03 detector footprint, on the grid of the 10 m bands.
+        """
+        granule_sink, _ = self._get_meta()
+        _, detector_band_sink = self._get_correction_meta()
+        mask = parse_high_res_detector_mask(detector_band_sink, granule_sink, scale=1)
+        x, y = read_image_coordinates(granule_sink, "B03")
+        return xr.DataArray(mask, coords={"y": y, "x": x}, dims=("y", "x"))
 
     def get_time_delay_detector(
         self, detector_id: npt.NDArray[np.integer], band: str = "B03"
