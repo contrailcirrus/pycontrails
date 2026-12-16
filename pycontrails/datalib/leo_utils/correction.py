@@ -246,23 +246,19 @@ def estimate_scan_time(
     points = shapely.points(x[valid], y[valid])
 
     line = shapely.LineString(ephemeris_utm[["x", "y"]])
-
     distance = line.project(points)
-    projected = line.interpolate(distance)
-    projected_x = shapely.get_coordinates(projected)[:, 0]
+    # Compute the distance along the track to each ephemeris point
+    node_distance = line.project(shapely.points(ephemeris_utm[["x", "y"]].to_numpy()))
 
     if ephemeris_utm["t"].dtype != "datetime64[ns]":
         # This could be relaxed if needed, but datetime64[ns] is what we expect
         raise ValueError("ephemeris_utm['t'] must have dtype 'datetime64[ns]'")
-    if not ephemeris_utm["x"].diff().iloc[1:].lt(0).all():
-        # This should always be the case for sun-synchronous satellites
-        raise ValueError("ephemeris_utm['x'] must be strictly decreasing for np.interp")
 
     out = np.full(x.shape, np.datetime64("NaT", "ns"))
     out[valid] = np.interp(
-        projected_x,
-        ephemeris_utm["x"].iloc[::-1],
-        ephemeris_utm["t"].iloc[::-1].astype(int),
+        distance,
+        node_distance,
+        ephemeris_utm["t"].astype(int),
     ).astype("datetime64[ns]")
 
     return out
