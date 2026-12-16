@@ -183,25 +183,42 @@ nb-clean:
 nb-clean-check:
 	pre-commit run nb-clean --all-files
 
+# Notebooks that download data while they run (skipped by nb-test, run by nb-test-network)
+NB_NETWORK = \
+	docs/integrations/GoogleForecast.ipynb \
+	docs/notebooks/ARCO-ERA5.ipynb \
+	docs/notebooks/ARPEGE.ipynb \
+	docs/notebooks/GFS.ipynb \
+	docs/notebooks/GOES.ipynb \
+	docs/notebooks/GRUAN.ipynb \
+	docs/notebooks/Himawari.ipynb \
+	docs/notebooks/ICON.ipynb \
+	docs/notebooks/Landsat.ipynb \
+	docs/notebooks/Sentinel.ipynb \
+	docs/notebooks/UKMO.ipynb \
+	docs/notebooks/airports.ipynb \
+	docs/notebooks/model-levels.ipynb \
+	docs/notebooks/run-cocip-on-flight.ipynb \
+	docs/notebooks/specific-humidity-interpolation.ipynb
+
+# Notebooks for wrappers of external models (test-external-models.yaml)
+NB_EXTERNAL = \
+	docs/integrations/ACCF.ipynb \
+	docs/integrations/APCEMM.ipynb
+
 # Makes sure that all cells can execute without errors
 # Add `nbval-skip` cell tag if you want to skip a cell
 # Add `nbval-check-output` cell tag if you want to specifically compare cell output
-# TODO: 
-#   - Install eccodes on Github Action so GFS notebook can run
-#   - Provide meteorology data for `run-cocip-on-flight` tutorial
+# Run every notebook not in NB_NETWORK or NB_EXTERNAL, with ERA5 data from the cache
 nb-test: ensure-era5-cached nb-clean-check nb-format-check nb-check-links
 	python -m pytest --nbval-lax \
-		--ignore=docs/integrations/ACCF.ipynb \
-		--ignore=docs/integrations/APCEMM.ipynb \
-		--ignore=docs/integrations/GoogleForecast.ipynb \
-		--ignore=docs/notebooks/specific-humidity-interpolation.ipynb \
-		--ignore=docs/notebooks/GFS.ipynb \
-		--ignore=docs/notebooks/run-cocip-on-flight.ipynb \
-		--ignore=docs/notebooks/model-levels.ipynb \
-		--ignore=docs/notebooks/Sentinel.ipynb \
-		--ignore=docs/notebooks/Landsat.ipynb \
-		--ignore=docs/notebooks/GRUAN.ipynb \
-		--ignore=docs/notebooks/ARPEGE.ipynb \
+		$(addprefix --ignore=,$(NB_NETWORK) $(NB_EXTERNAL)) \
+		docs/notebooks docs/integrations
+
+# Run every notebook not in NB_EXTERNAL, including NB_NETWORK
+nb-test-network: ensure-era5-cached nb-clean-check nb-format-check nb-check-links
+	python -m pytest --nbval-lax \
+		$(addprefix --ignore=,$(NB_EXTERNAL)) \
 		docs/notebooks docs/integrations
 
 # Check for broken links in notebooks

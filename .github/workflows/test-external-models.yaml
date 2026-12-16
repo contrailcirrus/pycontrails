@@ -38,9 +38,9 @@ on:
 # https://docs.github.com/en/actions/using-jobs/assigning-permissions-to-jobs
 permissions: {}
 
-# This allows a subsequently queued workflow run to interrupt previous runs
+# Cancel an in-progress run when a newer run starts for the same group
 concurrency:
-  group: '${{ github.workflow }} @ ${{ github.event_name }} @ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}'
+  group: '${{ github.workflow }} @ ${{ github.event_name }} @ ${{ github.ref }}'
   cancel-in-progress: true
 
 jobs:
