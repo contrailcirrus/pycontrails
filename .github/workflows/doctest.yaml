@@ -89,6 +89,8 @@ jobs:
       - name: Test all notebooks
         if: ${{ github.event_name == 'schedule' || inputs.network }}
         env:
+          CDSAPI_URL: ${{ secrets.CDSAPI_URL }}
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GRUAN_USERNAME: ${{ secrets.GRUAN_USERNAME }}
           GRUAN_PASSWORD: ${{ secrets.GRUAN_PASSWORD }}
