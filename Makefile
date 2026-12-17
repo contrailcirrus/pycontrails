@@ -13,6 +13,9 @@ help:
 COLOR_YELLOW = \033[0;33m
 END_COLOR = \033[0m
 
+# Recipes reads and write ERA5 data to this directory, both locally and in CI
+export PYCONTRAILS_CACHE_DIR := $(CURDIR)/.doc-test-cache
+
 # -----------
 # Pip / Setup
 # -----------
@@ -145,11 +148,14 @@ DOCS_DIR = docs
 DOCS_BUILD_DIR = docs/_build
 
 # Cache common ERA5 data for nb-tests and doctests in DiskCacheStore
+# The 2019-01-05 and 2024-01-15 requests match run-cocip-on-flight.ipynb and model-levels.ipynb
 # The ACCF requests match docs/integrations/ACCF.ipynb (run in test-external-models.yaml)
 ensure-era5-cached:
 	python -c 'from pycontrails.datalib.ecmwf import ERA5; \
 		from pycontrails import DiskCacheStore; \
 		from pycontrails.models.accf import ACCF; \
+		from pycontrails.datalib.ecmwf import ERA5ModelLevel; \
+		from pycontrails.models.cocip import Cocip; \
 		cache = DiskCacheStore(); \
 		time = "2022-03-01", "2022-03-01T23"; \
 		lev = [300, 250, 200]; \
@@ -160,7 +166,16 @@ ensure-era5-cached:
 		accf_time = "2022-01-01T12", "2022-01-01T15"; \
 		accf_lev = [200, 225, 250]; \
 		ERA5(time=accf_time, variables=ACCF.met_variables, pressure_levels=accf_lev, cachestore=cache).download(); \
-		ERA5(time=accf_time, variables=ACCF.sur_variables, cachestore=cache).download()' \
+		ERA5(time=accf_time, variables=ACCF.sur_variables, cachestore=cache).download(); \
+		flight_time = "2019-01-05T01", "2019-01-05T15"; \
+		flight_lev = [400, 350, 300, 250, 225, 200, 175, 150]; \
+		ERA5(time=flight_time, variables=Cocip.met_variables, pressure_levels=flight_lev, cachestore=cache).download(); \
+		ERA5(time=flight_time, variables=Cocip.rad_variables, cachestore=cache).download(); \
+		ml_time = "2024-01-15T00", "2024-01-15T18"; \
+		ml_vars = ["t", "q", "u", "v", "w", "ciwc"]; \
+		ml_lev = list(range(170, 400, 10)); \
+		ERA5ModelLevel(time=ml_time, variables=ml_vars, pressure_levels=ml_lev, model_levels=list(range(70, 91)), grid=1, cachestore=cache).download(); \
+		ERA5(time=ml_time, variables=rad_vars, grid=1, cachestore=cache).download()' \
 		|| ( \
 		echo -e \
 			"$(COLOR_YELLOW)CDS Credentials required to run notebooks and doc tests\n" \

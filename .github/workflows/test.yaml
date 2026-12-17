@@ -26,7 +26,7 @@ on:
 
 # Global variables
 env:
-  PYCONTRAILS_CACHE_DIR: '${{ github.workspace }}/.cache/pycontrails'
+  PYCONTRAILS_CACHE_DIR: '${{ github.workspace }}/.doc-test-cache'
   BADA_CACHE_DIR: '${{ github.workspace }}/.cache/bada/'
   CH_AVIATION_ROOT_PATH: '${{ github.workspace }}/.cache/ch-aviation/'
 
