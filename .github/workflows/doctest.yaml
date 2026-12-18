@@ -96,4 +96,6 @@ jobs:
           GRUAN_PASSWORD: ${{ secrets.GRUAN_PASSWORD }}
           USGS_M2M_USERNAME: ${{ secrets.USGS_M2M_USERNAME }}
           USGS_M2M_TOKEN: ${{ secrets.USGS_M2M_TOKEN }}
+          ARPEGE_FTP_USER: ${{ secrets.ARPEGE_FTP_USER }}
+          ARPEGE_FTP_PASSWORD: ${{ secrets.ARPEGE_FTP_PASSWORD }}
         run: make nb-test-network
