@@ -1,5 +1,6 @@
 """Test low Earth orbit satellite utilites and datalibs."""
 
+import os
 import pathlib
 from collections.abc import Generator
 
@@ -13,8 +14,12 @@ import xarray as xr
 from pycontrails.core import Flight, GeoVectorDataset, cache
 from pycontrails.datalib import landsat, sentinel
 from pycontrails.datalib.leo_utils import correction, search
-from tests import USGS_M2M_CREDENTIALS
 from tests.unit import get_static_path
+
+requires_usgs_m2m = pytest.mark.skipif(
+    not (os.environ.get("USGS_M2M_USERNAME") and os.environ.get("USGS_M2M_TOKEN")),
+    reason="set USGS_M2M_USERNAME and USGS_M2M_TOKEN to run tests that download from USGS",
+)
 
 # ==========
 # Utilities
@@ -279,7 +284,7 @@ def test_landsat_band_resolution(bands: set[str], succeed: bool) -> None:
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@requires_usgs_m2m
 @pytest.mark.parametrize("band", [f"B{i}" for i in range(1, 9)])
 @pytest.mark.parametrize("processing", ["raw", "radiance", "reflectance"])
 def test_landsat_get_reflective_bands(
@@ -308,7 +313,7 @@ def test_landsat_get_reflective_bands(
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@requires_usgs_m2m
 @pytest.mark.parametrize("band", ["B10", "B11"])
 @pytest.mark.parametrize("processing", ["raw", "radiance", "brightness_temperature"])
 def test_landsat_get_thermal_bands(
@@ -337,7 +342,7 @@ def test_landsat_get_thermal_bands(
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@requires_usgs_m2m
 @pytest.mark.parametrize(
     ("band", "processing"), [("B9", "reflectance"), ("B11", "brightness_temperature")]
 )
@@ -355,7 +360,7 @@ def test_landsat_rescale(
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@requires_usgs_m2m
 def test_landsat_generate_true_color_rgb(
     landsat_cachestore: cache.DiskCacheStore, landsat_product_id: str
 ) -> None:
@@ -378,7 +383,7 @@ def test_landsat_generate_true_color_rgb(
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@requires_usgs_m2m
 def test_landsat_generate_google_contrails_rgb(
     landsat_cachestore: cache.DiskCacheStore, landsat_product_id: str
 ) -> None:
@@ -466,7 +471,7 @@ def test_landsat_metadata(
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not USGS_M2M_CREDENTIALS, reason="No USGS M2M credentials")
+@requires_usgs_m2m
 def test_landsat_colocate_usgs(landsat_cachestore: cache.DiskCacheStore) -> None:
     """Test colocation of the IAGOS flight in the Landsat notebook."""
     path = pathlib.Path(__file__).parents[2] / "docs/notebooks/data/iagos-flight-landsat.csv"

@@ -39,5 +39,3 @@ except Exception:
     GCP_CREDENTIALS = False
 else:
     GCP_CREDENTIALS = True
-
-USGS_M2M_CREDENTIALS = "USGS_M2M_USERNAME" in os.environ and "USGS_M2M_TOKEN" in os.environ
