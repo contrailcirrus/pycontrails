@@ -7,7 +7,9 @@ import platform
 import pycontrails
 from pycontrails.datalib import ch_aviation
 
-# Overwrite any CDS env configuration
+# Keep any CDS credentials for tests that download from the CDS, then overwrite them
+CDSAPI_URL = os.environ.get("CDSAPI_URL")
+CDSAPI_KEY = os.environ.get("CDSAPI_KEY")
 os.environ["CDSAPI_URL"] = "FAKE"
 os.environ["CDSAPI_KEY"] = "FAKE"
 

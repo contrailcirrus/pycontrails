@@ -127,3 +127,11 @@ jobs:
           pip check
           make lint
           make ${{ (github.event_name == 'schedule' || inputs.network) && 'pytest-network' || 'pytest' }}
+
+      # CDS requests can be queued for a long time. Let a timeout (exit code 124) pass.
+      - name: ERA5 end-to-end tests
+        if: github.event_name == 'schedule' || inputs.network
+        env:
+          CDSAPI_URL: ${{ secrets.CDSAPI_URL }}
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
+        run: timeout 120m python -m pytest tests/unit/test_era5_integration.py --run-network-tests -rs || [ $? -eq 124 ]

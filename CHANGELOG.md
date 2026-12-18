@@ -38,6 +38,7 @@
 - Speed up the `Sentinel` interface by downloading metadata files concurrently.
 - Add a `make nb-test-network` recipe that runs the notebooks that download data. The doctest workflow runs it weekly.
 - Cache the ERA5 data read by `run-cocip-on-flight.ipynb` and `model-levels.ipynb` in `make ensure-era5-cached`.
+- Add end-to-end ERA5 tests in `tests/unit/test_era5_integration.py` that download from the CDS.
 
 ## 0.66.1
 
