@@ -212,8 +212,6 @@ NB_NETWORK = \
 	docs/notebooks/Sentinel.ipynb \
 	docs/notebooks/UKMO.ipynb \
 	docs/notebooks/airports.ipynb \
-	docs/notebooks/model-levels.ipynb \
-	docs/notebooks/run-cocip-on-flight.ipynb \
 	docs/notebooks/specific-humidity-interpolation.ipynb
 
 # Notebooks for wrappers of external models (test-external-models.yaml)

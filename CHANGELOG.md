@@ -37,6 +37,7 @@
 - Deprecate the `copy` parameter on `MetDataset` and `MetDataArray`. The constructors now always format the data as with `copy=True`, without copying arrays that are already in the right format.
 - Speed up the `Sentinel` interface by downloading metadata files concurrently.
 - Add a `make nb-test-network` recipe that runs the notebooks that download data. The doctest workflow runs it weekly.
+- Cache the ERA5 data read by `run-cocip-on-flight.ipynb` and `model-levels.ipynb` in `make ensure-era5-cached`.
 
 ## 0.66.1
 
