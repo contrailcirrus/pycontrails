@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.util
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,7 +13,9 @@ from pycontrails import Flight, MetDataset
 from pycontrails.models.accf import ACCF
 from tests.unit import get_static_path
 
-pytest.importorskip("climaccf", reason="climaccf package not available")
+pytestmark = pytest.mark.skipif(
+    importlib.util.find_spec("climaccf") is None, reason="climaccf package not available"
+)
 
 
 @pytest.fixture()

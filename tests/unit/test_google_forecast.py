@@ -24,6 +24,11 @@ from pycontrails.datalib.google_forecast import (
 )
 from pycontrails.physics import units
 
+requires_api_key = pytest.mark.skipif(
+    not os.environ.get("GOOGLE_API_KEY"),
+    reason="set GOOGLE_API_KEY to run tests that download from the Google forecast API",
+)
+
 
 @pytest.fixture()
 def mock_requests():
@@ -318,7 +323,7 @@ def test_google_forecast_no_cache_store(mock_requests):
 
 
 @pytest.mark.network
-@pytest.mark.skipif("GOOGLE_API_KEY" not in os.environ, reason="GOOGLE_API_KEY not set")
+@requires_api_key
 def test_integration_severity(local_cache):
     """Integration test for Severity variable."""
     # Forecast for 24h from now, rounded to hour
@@ -336,7 +341,7 @@ def test_integration_severity(local_cache):
 
 
 @pytest.mark.network
-@pytest.mark.skipif("GOOGLE_API_KEY" not in os.environ, reason="GOOGLE_API_KEY not set")
+@requires_api_key
 def test_integration_eeef(local_cache):
     """Integration test for ExpectedEffectiveEnergyForcing variable."""
     # Forecast for 24h from now, rounded to hour
@@ -354,7 +359,7 @@ def test_integration_eeef(local_cache):
 
 
 @pytest.mark.network
-@pytest.mark.skipif("GOOGLE_API_KEY" not in os.environ, reason="GOOGLE_API_KEY not set")
+@requires_api_key
 def test_integration_both(local_cache):
     """Integration test for both Severity and ExpectedEffectiveEnergyForcing variables."""
     # Forecast for 24h from now, rounded to hour
@@ -372,7 +377,7 @@ def test_integration_both(local_cache):
 
 
 @pytest.mark.network
-@pytest.mark.skipif("GOOGLE_API_KEY" not in os.environ, reason="GOOGLE_API_KEY not set")
+@requires_api_key
 def test_integration_cache_consistency(tmp_path: pathlib.Path):
     """Integration test to verify consistency between cached and non-cached results."""
     # Forecast for 24h from now, rounded to hour

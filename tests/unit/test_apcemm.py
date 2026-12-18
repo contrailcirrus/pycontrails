@@ -19,10 +19,14 @@ from pycontrails.models.ps_model import PSFlight
 from pycontrails.physics import constants
 from tests.unit import get_static_path
 
+pytestmark = pytest.mark.skipif(
+    shutil.which("APCEMM") is None, reason="APCEMM executable not found"
+)
+
 
 @pytest.fixture()
 def apcemm_paths() -> tuple[str, str]:
-    """Return APCEMM executable and root directory, if found.
+    """Return APCEMM executable and root directory.
 
     This test looks for an ``APCEMM`` executable on the ``PATH`` using
     :py:func:`shutil.which` and sets the APCEMM root directory to the parent
@@ -32,12 +36,10 @@ def apcemm_paths() -> tuple[str, str]:
     (``.github/workflows/test-external-models.yaml``).
     """
 
-    # Attempt to find APCEMM executable
     apcemm_path = shutil.which("APCEMM")
-    if apcemm_path is None:
-        pytest.skip("APCEMM executable not found")
+    assert apcemm_path is not None
 
-    # If found, check that it is in a directory called build
+    # Check that the executable is in a directory called build
     dirname = os.path.dirname(apcemm_path)
     if os.path.basename(dirname) != "build":
         msg = "APCEMM executable is not in a directory called 'build'"
