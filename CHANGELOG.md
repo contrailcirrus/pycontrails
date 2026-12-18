@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Internals
+
+- Retry ICON file downloads from the DWD Open Data Server up to three times when the connection fails.
+
 ## 0.67.0
 
 ### Features

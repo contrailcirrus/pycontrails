@@ -21,6 +21,9 @@ except ModuleNotFoundError as exc:
         pycontrails_optional_package="dwd",
     )
 
+#: Number of attempts to download a file when the connection fails or times out
+_MAX_ATTEMPTS = 3
+
 
 def list_forecasts(domain: str) -> list[datetime]:
     """List available forecast cycles.
@@ -147,23 +150,28 @@ def get(rpath: str, lpath: str) -> None:
 
 async def _get_async(rpath: str, lpath: str, session: aiohttp.ClientSession | None) -> None:
     """Async helper function for get."""
-    try:
-        async with (
-            _use_or_create_session(session) as _session,
-            _session.get(f"https://{rpath}") as response,
-        ):
-            content = await response.read()
-    except aiohttp.ClientResponseError as e:
-        if e.status == 404:
-            msg = (
-                f"Remote file {rpath} not found on DWD Open Data Server. "
-                "You may be requesting data from a past forecast that is no longer available. "
-                "Note that `list_forecasts` and `list_forecast_steps` can be used to check "
-                "available forecast cycles and steps."
-            )
-            raise FileNotFoundError(msg) from e
-        msg = f"Error while downloading file at {rpath}"
-        raise RuntimeError(msg) from e
+    for attempt in range(_MAX_ATTEMPTS):
+        try:
+            async with (
+                _use_or_create_session(session) as _session,
+                _session.get(f"https://{rpath}") as response,
+            ):
+                content = await response.read()
+            break
+        except (aiohttp.ClientConnectorError, TimeoutError):
+            if attempt == _MAX_ATTEMPTS - 1:
+                raise
+        except aiohttp.ClientResponseError as e:
+            if e.status == 404:
+                msg = (
+                    f"Remote file {rpath} not found on DWD Open Data Server. "
+                    "You may be requesting data from a past forecast that is no longer available. "
+                    "Note that `list_forecasts` and `list_forecast_steps` can be used to check "
+                    "available forecast cycles and steps."
+                )
+                raise FileNotFoundError(msg) from e
+            msg = f"Error while downloading file at {rpath}"
+            raise RuntimeError(msg) from e
 
     with open(lpath, "wb") as f:
         f.write(content)
