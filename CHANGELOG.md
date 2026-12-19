@@ -5,6 +5,7 @@
 ### Internals
 
 - Retry ICON file downloads from the DWD Open Data Server up to three times when the connection fails.
+- Retry STAC search requests in `landsat.query`, `landsat.intersect`, `sentinel.query` and `sentinel.intersect`.
 
 ## 0.67.0
 

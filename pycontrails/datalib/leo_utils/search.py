@@ -10,6 +10,7 @@ from pycontrails.utils import dependencies
 
 try:
     import requests
+    import requests.adapters
 except ModuleNotFoundError as exc:
     dependencies.raise_module_not_found_error(
         name="datalib.leo_utils module",
@@ -76,22 +77,35 @@ def stac_search(
     items: list[dict[str, Any]] = []
     next_url = f"{url}/search"
     params: dict[str, Any] | None = query
-    while True:
-        response = requests.get(next_url, params=params, timeout=60)
-        response.raise_for_status()
-        page = response.json()
-        items.extend(page["features"])
+    with requests.Session() as session:
+        session.mount(
+            "https://",
+            requests.adapters.HTTPAdapter(
+                max_retries=requests.adapters.Retry(
+                    total=2,
+                    backoff_factor=1,
+                    status_forcelist=(500, 502, 503, 504),
+                    raise_on_status=False,
+                )
+            ),
+        )
+        while True:
+            response = session.get(next_url, params=params, timeout=60)
+            response.raise_for_status()
+            page = response.json()
+            items.extend(page["features"])
 
-        # Each non-empty page has a next link; we can exit early if we've already fetched everything
-        if len(items) >= page.get("numberMatched", float("inf")):
-            return items
+            # Each non-empty page has a next link; we can exit early if we've
+            # already fetched everything
+            if len(items) >= page.get("numberMatched", float("inf")):
+                return items
 
-        next_link = next((link for link in page["links"] if link["rel"] == "next"), None)
-        if next_link is None:
-            return items
+            next_link = next((link for link in page["links"] if link["rel"] == "next"), None)
+            if next_link is None:
+                return items
 
-        next_url = next_link["href"]
-        params = None  # the next link includes the query parameters
+            next_url = next_link["href"]
+            params = None  # the next link includes the query parameters
 
 
 def _bbox(
