@@ -571,8 +571,9 @@ def estimate_nvpm_meem(
     nvpm_ei_n_sl = nvpm_ei_n_profile.interp(fuel_flow_per_engine)
 
     # Convert nvPM EI_m and EI_n from ground to cruise conditions
-    nvpm_ei_m = nvpm_ei_m_sl * ((delta_amb**1.377) / (theta_amb**4.455)) * (1.1**2.5)
-    nvpm_ei_n = (nvpm_ei_m / nvpm_ei_m_sl) * nvpm_ei_n_sl
+    scale = ((delta_amb**1.377) / (theta_amb**4.455)) * (1.1**2.5)
+    nvpm_ei_m = nvpm_ei_m_sl * scale
+    nvpm_ei_n = nvpm_ei_n_sl * scale
     return nvpm_ei_m, nvpm_ei_n
 
 

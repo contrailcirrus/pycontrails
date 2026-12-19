@@ -588,5 +588,5 @@ def brunt_vaisala_frequency(p: np.ndarray, T: np.ndarray, T_grad: np.ndarray) ->
     - https://en.wikipedia.org/wiki/Brunt%E2%80%93V%C3%A4is%C3%A4l%C3%A4_frequency
     """
     theta = T_potential(T, p)
-    T_grad.clip(min=1e-6, out=T_grad)
+    T_grad = np.clip(T_grad, 1e-6, None)
     return (T_grad * constants.g / theta) ** 0.5

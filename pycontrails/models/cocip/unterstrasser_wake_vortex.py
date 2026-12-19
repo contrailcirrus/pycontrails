@@ -150,10 +150,20 @@ def z_total_length_scale(
     n_ice_per_vol = n_ice_dist / plume_area(wingspan)  # Units: [:math:`m^{-3}`]
     n_ice_per_vol_ref = 3.38e12 / plume_area(60.3)
 
-    psi = (n_ice_per_vol_ref / n_ice_per_vol) ** 0.16
+    zero_n = n_ice_per_vol == 0.0
+    ratio = np.divide(
+        n_ice_per_vol_ref,
+        n_ice_per_vol,
+        out=np.full_like(n_ice_per_vol, np.inf),
+        where=~zero_n,
+    )
+    psi = ratio**0.16
 
     # Calculate total length-scale effect
-    return psi * (1.27 * z_atm + 0.42 * z_emit) - 0.49 * z_desc
+    z_water = 1.27 * z_atm + 0.42 * z_emit
+    with np.errstate(invalid="ignore"):
+        water_term = np.where(zero_n & (z_water == 0.0), 0.0, psi * z_water)
+    return water_term - 0.49 * z_desc
 
 
 def z_atm_length_scale_analytical(
@@ -229,6 +239,7 @@ def z_atm_length_scale_numerical(
     lhs = rhi_issr * thermo.e_sat_ice(air_temperature_issr) / (air_temperature_issr**3.5)
 
     dry_adiabatic_lapse_rate = constants.g / constants.c_pd
+    _expand_upper_bracket(lhs, air_temperature_issr, z_1, z_2, dry_adiabatic_lapse_rate)
     for _ in range(n_iter):
         z_est = 0.5 * (z_1 + z_2)
         rhs = (thermo.e_sat_ice(air_temperature_issr + dry_adiabatic_lapse_rate * z_est)) / (
@@ -344,6 +355,9 @@ def z_emit_length_scale_numerical(
     )
 
     dry_adiabatic_lapse_rate = constants.g / constants.c_pd
+    _expand_upper_bracket(
+        lhs, air_temperature, z_1, z_2, dry_adiabatic_lapse_rate, scale=constants.R_v
+    )
     for _ in range(n_iter):
         z_est = 0.5 * (z_1 + z_2)
         rhs = thermo.e_sat_ice(air_temperature + dry_adiabatic_lapse_rate * z_est) / (
@@ -353,6 +367,36 @@ def z_emit_length_scale_numerical(
         z_2[lhs < rhs] = z_est[lhs < rhs]
 
     return 0.5 * (z_1 + z_2)
+
+
+def _expand_upper_bracket(
+    lhs: npt.NDArray[np.floating],
+    air_temperature: npt.NDArray[np.floating],
+    z_1: npt.NDArray[np.floating],
+    z_2: npt.NDArray[np.floating],
+    dry_adiabatic_lapse_rate: float,
+    scale: float = 1.0,
+) -> None:
+    """Double ``z_2`` (and advance ``z_1``) in place until ``lhs <= rhs(z_2)``."""
+    z_max = np.maximum(z_2, (500.0 - air_temperature) / dry_adiabatic_lapse_rate)
+    t_hi = air_temperature + dry_adiabatic_lapse_rate * z_2
+    rhs_hi = thermo.e_sat_ice(t_hi) / (scale * t_hi**3.5)
+    while True:
+        expand = np.isfinite(lhs) & np.isfinite(rhs_hi) & (lhs > rhs_hi) & (z_2 < z_max)
+        if not np.any(expand):
+            break
+        z_next = np.minimum(z_2[expand] * 2.0, z_max[expand])
+        t_next = air_temperature[expand] + dry_adiabatic_lapse_rate * z_next
+        rhs_next = thermo.e_sat_ice(t_next) / (scale * t_next**3.5)
+        # Stop expanding where the empirical saturation curve stops increasing
+        valid = np.isfinite(rhs_next) & (rhs_next > rhs_hi[expand])
+        if not np.any(valid):
+            break
+        step = np.zeros_like(expand)
+        step[expand] = valid
+        z_1[step] = z_2[step]
+        z_2[step] = z_next[valid]
+        rhs_hi[step] = rhs_next[valid]
 
 
 def plume_area(wingspan: npt.NDArray[np.floating] | float) -> npt.NDArray[np.floating] | float:
