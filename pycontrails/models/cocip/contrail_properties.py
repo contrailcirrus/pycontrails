@@ -1120,9 +1120,15 @@ def scattering_extinction_efficiency(
     - https://en.wikipedia.org/wiki/Mie_scattering
     """
     phase_delay = light_wave_phase_delay(r_ice_vol)
-    return 2.0 - (4.0 / phase_delay) * (
-        np.sin(phase_delay) - ((1.0 - np.cos(phase_delay)) / phase_delay)
+    small = np.abs(phase_delay) < 0.1
+    safe_delay = np.where(small, 1.0, phase_delay)
+    exact = 2.0 - (4.0 / safe_delay) * (
+        np.sin(safe_delay) - ((1.0 - np.cos(safe_delay)) / safe_delay)
     )
+    # Taylor expansion avoids 0/0 at zero radius and catastrophic cancellation for small phase delay
+    rho2 = phase_delay**2
+    approx = rho2 * (0.5 - rho2 * (1.0 / 36.0 - rho2 / 1440.0))
+    return np.where(small, approx, exact)
 
 
 def light_wave_phase_delay(r_ice_vol: npt.NDArray[np.floating]) -> npt.NDArray[np.floating]:
@@ -1269,7 +1275,7 @@ def plume_temporal_evolution(
     #   sigma_yy_t2 * sigma_zz_t2 - sigma_yz_t2**2 >= 0
     if max_depth is not None:
         max_sigma_zz = 0.125 * max_depth**2
-        max_diffuse_v = (max_sigma_zz - sigma_zz) / (2.0 * dt_s)
+        max_diffuse_v = np.maximum((max_sigma_zz - sigma_zz) / (2.0 * dt_s), 0.0)
         diffuse_v_t1 = np.minimum(diffuse_v_t1, max_diffuse_v)
 
     # Avoid some redundant calculations
@@ -1520,11 +1526,16 @@ def new_ice_particle_number(
 
     numerator = dn_dt_turb * n_ice_per_m_t1 * exp_term
     denominator = dn_dt_turb + (dn_dt_agg * n_ice_per_m_t1 * (1 - exp_term))
-    n_ice_per_m_t2 = (numerator / denominator) * seg_ratio
 
     small_loss = (dn_dt_turb * dt_s) < 1e-5  # For small ice particle losses
+    n_ice_per_m_t2 = np.divide(
+        numerator,
+        denominator,
+        out=np.zeros_like(denominator),
+        where=~small_loss,
+    )
     denom = 1 + (dn_dt_agg * dt_s * n_ice_per_m_t1)
-    n_ice_per_m_t2[small_loss] = n_ice_per_m_t1[small_loss] / denom[small_loss]
+    n_ice_per_m_t2 = np.where(small_loss, n_ice_per_m_t1 / denom, n_ice_per_m_t2) * seg_ratio
     n_ice_per_m_t2.clip(min=0.0, out=n_ice_per_m_t2)
     return n_ice_per_m_t2
 
