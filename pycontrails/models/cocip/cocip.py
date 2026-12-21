@@ -1305,7 +1305,7 @@ class Cocip(Model):
             # Increase in temperature averaged over the contrail plume
             contrail["cumul_heat"] = np.zeros_like(contrail["n_ice_per_m"])
 
-            # Temperature difference between the upper and lower half of the contrail plume
+            # Cumulative temperature excess of the lower half over the upper half of the plume
             contrail["cumul_differential_heat"] = np.zeros_like(contrail["n_ice_per_m"])
 
         # Initially set energy forcing to 0 because the contrail just formed (age = 0)
@@ -2300,8 +2300,8 @@ def calc_radiative_properties(contrail: GeoVectorDataset, params: dict[str, Any]
     rf_net = radiative_forcing.net_radiative_forcing(rf_lw_scaled, rf_sw_scaled)
 
     # store values on contrail
-    contrail["rf_sw"] = rf_sw
-    contrail["rf_lw"] = rf_lw
+    contrail["rf_sw"] = rf_sw_scaled
+    contrail["rf_lw"] = rf_lw_scaled
     contrail["rf_net"] = rf_net
 
 
@@ -2974,7 +2974,7 @@ def _plume_density_top(
 
     if params["radiative_heating_effects"]:
         air_temperature_top = (
-            air_temperature_top + contrail["cumul_heat"] + contrail["cumul_differential_heat"] / 2.0
+            air_temperature_top + contrail["cumul_heat"] - contrail["cumul_differential_heat"] / 2.0
         )
 
     q_sat_top = thermo.q_sat_ice(air_temperature_top, air_pressure_top)

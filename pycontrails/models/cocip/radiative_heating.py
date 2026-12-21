@@ -181,8 +181,8 @@ def differential_heating_rate(
 
     Differential heating rate is the heating rate difference between the upper and
     lower half of the cirrus layer. The radiative heating effect is dominated by the
-    longwave component. Therefore, this output will always be a positive
-    value (i.e., warmer at the upper contrail edge and cooler at the bottom).
+    longwave component. Therefore, this output will always be a non-positive
+    value (i.e., warmer at the lower contrail edge and cooler at the top).
 
     Parameters
     ----------
