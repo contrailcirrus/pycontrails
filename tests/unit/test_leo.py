@@ -13,7 +13,7 @@ import xarray as xr
 
 from pycontrails.core import Flight, GeoVectorDataset, cache
 from pycontrails.datalib import landsat, sentinel
-from pycontrails.datalib.leo_utils import correction, search
+from pycontrails.datalib.leo_utils import correction, landsat_metadata, search
 from tests.unit import get_static_path
 
 requires_usgs_m2m = pytest.mark.skipif(
@@ -468,6 +468,31 @@ def test_landsat_metadata(
 
     x, y = landsat._read_image_coordinates(meta, "B8")
     assert (len(y), len(x)) == (17221, 17141)
+
+
+def test_landsat_scan_time(
+    landsat_fixture_product_id: str,
+    landsat_fixture_cachestore: cache.DiskCacheStore,
+) -> None:
+    """Test Landsat scan times from the detector polynomials in a cached ANG file."""
+    handler = landsat.Landsat(landsat_fixture_product_id, cachestore=landsat_fixture_cachestore)
+    ang_content = get_static_path("landsat-ang.txt").read_text()
+    # Check that the scan time at the scene center is close to the nominal scan time
+    x = np.array([409950.0])
+    y = np.array([7870050.0])
+    t = landsat_metadata.get_scan_time(ang_content, "B3", x, y)
+    sensing_time = handler.get_sensing_time().to_datetime64()
+    assert abs(t[0] - sensing_time) < np.timedelta64(2, "s")
+
+    # Each of the 14 detectors takes over in turn, alternately 2 seconds earlier and later
+    x = np.arange(281400.0, 538500.0, 30.0)
+    y = np.full(x.shape, 7870050.0)
+    t = landsat_metadata.get_scan_time(ang_content, "B3", x, y)
+    dt = np.diff(t[~np.isnat(t)]) / np.timedelta64(1, "s")
+    jumps = dt[np.abs(dt) > 0.5]
+    assert len(jumps) == 13
+    np.testing.assert_allclose(np.abs(jumps), 2.0, atol=0.1)
+    assert np.all(np.sign(jumps[1:]) == -np.sign(jumps[:-1]))
 
 
 @pytest.mark.network
