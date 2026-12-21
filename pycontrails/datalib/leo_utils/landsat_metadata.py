@@ -9,7 +9,6 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 import pyproj
-import xarray as xr
 
 from pycontrails.core import cache
 from pycontrails.datalib.leo_utils import correction
@@ -263,23 +262,23 @@ def is_odd_detector(
     return (vaa > avg_eph_angle) | (vaa < avg_eph_angle - 180.0)
 
 
-def get_time_delay_detector(
-    ds: xr.Dataset,
-    ephemeris: pd.DataFrame,
-    utm_crs: pyproj.CRS,
+def get_scan_time(
+    ang_content: str,
+    band: str,
     x: npt.NDArray[np.floating],
     y: npt.NDArray[np.floating],
-) -> npt.NDArray[np.timedelta64]:
-    """Return the detector time delay at the given (x, y) coordinates.
+) -> npt.NDArray[np.datetime64]:
+    """Return the scan time at the given (x, y) coordinates in a band.
+
+    Computed from the ANG file's polynomials for each sensor chip assembly (SCA),
+    with the surface at height 0.
 
     Parameters
     ----------
-    ds : xr.Dataset
-        The Landsat dataset containing the VAA variable.
-    ephemeris : pd.DataFrame
-        The ephemeris DataFrame containing the EPHEMERIS_TIME and ECEF coordinates.
-    utm_crs : pyproj.CRS
-        The UTM coordinate reference system for the Landsat scene.
+    ang_content : str
+        The content of the ANG file as a string.
+    band : str
+        Band name, for example ``"B3"``.
     x : npt.NDArray[np.floating]
         The x-coordinates of the pixels in the dataset's coordinate system.
     y : npt.NDArray[np.floating]
@@ -287,21 +286,68 @@ def get_time_delay_detector(
 
     Returns
     -------
-    npt.NDArray[np.timedelta64]
-        The time delay for each (x, y) coordinate as a timedelta64 array.
-
+    npt.NDArray[np.datetime64]
+        The scan time of each pixel, ``NaT`` where ``x`` or ``y`` is NaN or the pixel is
+        outside the raw samples of every detector.
     """
-    x, y = np.atleast_1d(x, y)
+    # Match lines "NAME = number" or "NAME = (number, number, ...)"
+    pattern = r"^\s*(\w+)\s*=\s*(\([^)]*\)|-?[\d.]+(?:[eE][-+]?\d+)?)\s*$"
+    ang = {
+        key: np.array(value.strip("()").split(","), dtype=float)
+        for key, value in re.findall(pattern, ang_content, flags=re.MULTILINE)
+    }
 
-    vaa = ds["VAA"].interp(x=xr.DataArray(x, dims="points"), y=xr.DataArray(y, dims="points"))
+    # Find the first ephemeris time
+    eph_start = (
+        pd.Timestamp(year=int(ang["EPHEMERIS_EPOCH_YEAR"][0].item()), month=1, day=1)
+        + pd.Timedelta(days=ang["EPHEMERIS_EPOCH_DAY"][0].item() - 1)
+        + pd.Timedelta(seconds=ang["EPHEMERIS_EPOCH_SECONDS"][0].item())
+    )
 
-    is_odd = np.isfinite(vaa) & is_odd_detector(vaa, ephemeris, utm_crs)
-    is_even = np.isfinite(vaa) & ~is_odd
+    # Row and column of each point in the band's grid, from the upper-left pixel center
+    # Row increases southward, column eastward
+    prefix = f"BAND{int(band.removeprefix('B')):02d}_"
+    pixel_size = ang[prefix + "PIXEL_SIZE"][0]
+    row = (ang["UL_CORNER"][1] - y) / pixel_size
+    col = (x - ang["UL_CORNER"][0]) / pixel_size
 
-    out = np.full(x.shape, fill_value=np.timedelta64("NaT", "ns"), dtype="timedelta64[ns]")
-    # We use an offset of +/- 2 seconds as a very rough estimate of the time delay
-    # This may only be accurate up to 1 second, but it's better than nothing
-    out[is_even] = np.timedelta64(-2000000000, "ns")  # -2 seconds
-    out[is_odd] = np.timedelta64(2000000000, "ns")  # 2 seconds
+    # Each SCA is a strip of detectors lying across the track. As the satellite moves, the
+    # strip records one row every LINE_TIME.
+    # A point's L1R line counts the rows recorded before it, which allows us to compute the time.
+    # The L1R sample determines which detector in the strip recorded it.
+    sca_width = ang[prefix + "NUM_L1R_SAMPS"][0]
 
-    return out
+    # Loop over SCAs
+    scan_line = np.full(np.shape(x), np.nan)
+    max_depth = np.full(np.shape(x), -np.inf)
+    for sca in ang[prefix + "SCA_LIST"].astype(int):
+        sca_prefix = f"{prefix}SCA{sca:02d}_"
+
+        # Polynomial inputs
+        mean_l1t = ang[sca_prefix + "MEAN_L1T_LINE_SAMP"]
+        mean_l1r = ang[sca_prefix + "MEAN_L1R_LINE_SAMP"]
+        drow = row - mean_l1t[0]
+        dcol = col - mean_l1t[1]
+        dh = -ang[sca_prefix + "MEAN_HEIGHT"][0]
+        terms = (drow, dcol, dh, drow * dcol)
+
+        # L1R line and sample, each is a ratio of polynomials in the offsets
+        l1r_line_samp = []
+        for name, mean in zip(("LINE", "SAMP"), mean_l1r, strict=True):
+            num = ang[f"{sca_prefix}{name}_NUM_COEF"]
+            den = ang[f"{sca_prefix}{name}_DEN_COEF"]
+            numerator = num[0] + sum(n * t for n, t in zip(num[1:], terms, strict=True))
+            denominator = 1.0 + sum(d * t for d, t in zip(den, terms, strict=True))
+            l1r_line_samp.append(mean + numerator / denominator)
+        l1r_line, l1r_samp = l1r_line_samp
+
+        # L1R samples from the SCA's nearer edge
+        depth = np.minimum(l1r_samp + 0.5, sca_width - 0.5 - l1r_samp)
+
+        # Use this SCA where it covers the point farther from its edge than earlier SCAs
+        deeper = (depth >= 0.0) & (depth > max_depth)
+        scan_line = np.where(deeper, l1r_line, scan_line)
+        max_depth = np.where(deeper, depth, max_depth)
+
+    seconds = ang[prefix + "START_TIME"][0] + scan_line * ang[prefix + "LINE_TIME"][0]
+    return (eph_start + pd.to_timedelta(seconds, unit="s")).to_numpy("datetime64[ns]")
