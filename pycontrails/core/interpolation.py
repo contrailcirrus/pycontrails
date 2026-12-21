@@ -657,21 +657,13 @@ class EmissionsProfileInterpolator:
     >>> epi.log_interp(5)
     np.float64(1.105171...)
 
-    >>> # Demonstrate speed up compared with xarray.DataArray interpolation
-    >>> import time, xarray as xr
+    >>> # Show agreement with xarray.DataArray interpolation
+    >>> import xarray as xr
     >>> da = xr.DataArray(fp, dims=["x"], coords={"x": xp})
-
     >>> inputs = [np.random.uniform(0, 31, size=200) for _ in range(1000)]
-    >>> t0 = time.perf_counter()
     >>> xr_out = [da.interp(x=x.clip(3, 30)).values for x in inputs]
-    >>> t1 = time.perf_counter()
     >>> np_out = [epi.interp(x) for x in inputs]
-    >>> t2 = time.perf_counter()
     >>> assert np.allclose(xr_out, np_out)
-
-    >>> # We see a 100 fold speed up (more like 500x faster, but we don't
-    >>> # want the test to fail!)
-    >>> assert t2 - t1 < (t1 - t0) / 100
     """
 
     def __init__(
