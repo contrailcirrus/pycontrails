@@ -540,33 +540,33 @@ class Sentinel:
         return granule_sink, safe_sink, datastrip_sink, detector_band_sink
 
 
-def _parse_bands(bands: str | Iterable[str] | None) -> set[str]:
-    """Check that the bands are valid and return as a set."""
+def _parse_bands(bands: str | Iterable[str] | None) -> list[str]:
+    """Check that the bands are valid and return them in the given order without duplicates."""
     if bands is None:
-        return set(DEFAULT_BANDS)
+        return list(DEFAULT_BANDS)
 
     if isinstance(bands, str):
         bands = (bands,)
 
     available = {f"B{i:02d}" for i in range(1, 13)} | {"B8A"}
-    bands = {b.upper() for b in bands}
-    if len(bands) == 0:
+    bands = list(dict.fromkeys(b.upper() for b in bands))  # keep the original order
+    if not bands:
         msg = "At least one band must be provided"
         raise ValueError(msg)
-    if not bands.issubset(available):
+    if not set(bands).issubset(available):
         msg = f"Bands must be in {sorted(available)}"
         raise ValueError(msg)
     return bands
 
 
-def _check_band_resolution(bands: set[str]) -> None:
+def _check_band_resolution(bands: Iterable[str]) -> None:
     """Confirm requested bands have a common horizontal resolution."""
     groups = [
         {"B02", "B03", "B04", "B08"},  # 10 m
         {"B05", "B06", "B07", "B8A", "B11", "B12"},  # 20 m
         {"B01", "B09", "B10"},  # 60 m
     ]
-    if not any(bands.issubset(group) for group in groups):
+    if not any(set(bands).issubset(group) for group in groups):
         msg = "Bands must have a common horizontal resolution."
         raise ValueError(msg)
 
