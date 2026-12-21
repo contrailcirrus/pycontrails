@@ -339,6 +339,7 @@ class Landsat:
         vector: GeoVectorDataset,
         group_by: str | list[str] | None = None,
         variables: list[str] | None = None,
+        band: str = "B3",
     ) -> pd.DataFrame:
         """Colocate groups of waypoints with satellite image pixels.
 
@@ -354,6 +355,8 @@ class Landsat:
             ``vector`` is one group.
         variables : list[str] | None, optional
             Variables of ``vector`` to interpolate to the scan time.
+        band : str, optional
+            Band whose scan time is used. Default is "B3".
 
         Returns
         -------
@@ -363,18 +366,20 @@ class Landsat:
             ``longitude``, ``latitude``, ``altitude``, and ``variables`` at that time.
         """
         # Fetch all files in one call so the USGS source logs in to M2M once
-        self._fetch(["VZA.TIF", "VAA.TIF", "MTL.txt", "ANG.txt"])
+        paths = self._fetch(["VZA.TIF", "VAA.TIF", "MTL.txt", "ANG.txt"])
 
         crs = self.get_crs()
         ds_angles = self.get_viewing_angle_metadata()
-        ephemeris = self.get_ephemeris()
 
         x, y = correction.parallax_correct(vector, crs, ds_angles)
-        offset = lm.get_time_delay_detector(ds_angles, ephemeris, crs, x, y)
-        scan_time = correction.estimate_scan_time(ephemeris, crs, x, y) + offset
+        with open(paths["ANG.txt"]) as f:
+            scan_time = lm.get_scan_time(f.read(), band, x, y)
+
         return correction.colocate(vector, x, y, scan_time, group_by, variables)
 
-    def colocate_flight(self, flight: Flight) -> tuple[float, float, np.datetime64]:
+    def colocate_flight(
+        self, flight: Flight, band: str = "B3"
+    ) -> tuple[float, float, np.datetime64]:
         """Colocate a flight track with satellite image pixels.
 
         This function first projects flight waypoints into the UTM coordinate system
@@ -388,6 +393,8 @@ class Landsat:
         ----------
         flight : Flight
             The flight object.
+        band : str, optional
+            Band whose scan time is used. Default is "B3".
 
         Returns
         -------
@@ -395,7 +402,7 @@ class Landsat:
             A tuple containing the x and y coordinates of the flight position in the
             satellite image CRS, and the corrected sensing_time of the satellite image.
         """
-        df = self.colocate(flight)
+        df = self.colocate(flight, band=band)
         if df.empty:
             msg = "Flight track does not overlap with satellite image in time."
             raise ValueError(msg)
