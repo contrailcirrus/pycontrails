@@ -141,7 +141,7 @@ docs = [
     "nb-clean>=5",
     "nbsphinx>=0.9",
     "nbval>=0.9.6,!=0.10.0",
-    "pytest-check-links>=0.8.0",
+    "pytest-check-links[cache]>=0.8.0",
     "sphinx>=7.1",
     "sphinx-autobuild>=0.7",
     "sphinxcontrib-bibtex>=2.2",
