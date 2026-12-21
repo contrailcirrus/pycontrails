@@ -188,7 +188,7 @@ def slope_mixing_line[A: (np.ndarray, xr.DataArray)](
     Parameters
     ----------
     specific_humidity : A
-        A sequence or array of specific humidity values, [:math:`kg_{H_{2}O} \ kg_{air}`]
+        A sequence or array of specific humidity values, [:math:`kg_{H_{2}O} \ kg_{air}^{-1}`]
     air_pressure : A
         A sequence or array of atmospheric pressure values, [:math:`Pa`].
     engine_efficiency: float | A
@@ -196,7 +196,7 @@ def slope_mixing_line[A: (np.ndarray, xr.DataArray)](
     ei_h2o : npt.NDArray[np.floating] | float
         Emission index of water vapor, [:math:`kg \ kg^{-1}`]
     q_fuel : npt.NDArray[np.floating] | float
-        Specific combustion heat of fuel combustion, [:math:`J \ kg^{-1} \ K^{-1}`]
+        Specific combustion heat of fuel combustion, [:math:`J \ kg^{-1}`]
 
     Returns
     -------
