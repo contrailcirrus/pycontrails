@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- Speed up the linear interpolation in `rgi_cython` by reducing the number of multiplications. On float32 data, 4D interpolation takes about 20% less time.
+
 ### Breaking changes
 
 - Remove `landsat_metadata.open_landsat_metadata`. Use `landsat.query` to find scenes by time and region.

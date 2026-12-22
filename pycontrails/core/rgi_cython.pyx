@@ -32,6 +32,8 @@ def evaluate_linear_4d(
         long n_points = indices.shape[1]
         long i0, i1, i2, i3, p
         double y0, y1, y2, y3
+        double c000, c001, c010, c011, c100, c101, c110, c111
+        double c00, c01, c10, c11
 
     for p in range(n_points):
         i0 = indices[0, p]
@@ -48,24 +50,22 @@ def evaluate_linear_4d(
         y2 = norm_distances[2, p]
         y3 = norm_distances[3, p]
 
-        out[p] = (
-            values[i0, i1, i2, i3] * (1 - y0) * (1 - y1) * (1 - y2) * (1 - y3) +
-            values[i0, i1, i2, i3+1] * (1 - y0) * (1 - y1) * (1 - y2) * y3 +
-            values[i0, i1, i2+1, i3] * (1 - y0) * (1 - y1) * y2 * (1 - y3) +
-            values[i0, i1, i2+1, i3+1] * (1 - y0) * (1 - y1) * y2 * y3 +
-            values[i0, i1+1, i2, i3] * (1 - y0) * y1 * (1 - y2) * (1 - y3) +
-            values[i0, i1+1, i2, i3+1] * (1 - y0) * y1 * (1 - y2) * y3 +
-            values[i0, i1+1, i2+1, i3] * (1 - y0) * y1 * y2 * (1 - y3) +
-            values[i0, i1+1, i2+1, i3+1] * (1 - y0) * y1 * y2 * y3 +
-            values[i0+1, i1, i2, i3] * y0 * (1 - y1) * (1 - y2) * (1 - y3) +
-            values[i0+1, i1, i2, i3+1] * y0 * (1 - y1) * (1 - y2) * y3 +
-            values[i0+1, i1, i2+1, i3] * y0 * (1 - y1) * y2 * (1 - y3) +
-            values[i0+1, i1, i2+1, i3+1] * y0 * (1 - y1) * y2 * y3 +
-            values[i0+1, i1+1, i2, i3] * y0 * y1 * (1 - y2) * (1 - y3) +
-            values[i0+1, i1+1, i2, i3+1] * y0 * y1 * (1 - y2) * y3 +
-            values[i0+1, i1+1, i2+1, i3] * y0 * y1 * y2 * (1 - y3) +
-            values[i0+1, i1+1, i2+1, i3+1] * y0 * y1 * y2 * y3
-        )
+        # Interpolate over one dimension at a time, starting from the last
+        c000 = values[i0, i1, i2, i3] * (1 - y3) + values[i0, i1, i2, i3+1] * y3
+        c001 = values[i0, i1, i2+1, i3] * (1 - y3) + values[i0, i1, i2+1, i3+1] * y3
+        c010 = values[i0, i1+1, i2, i3] * (1 - y3) + values[i0, i1+1, i2, i3+1] * y3
+        c011 = values[i0, i1+1, i2+1, i3] * (1 - y3) + values[i0, i1+1, i2+1, i3+1] * y3
+        c100 = values[i0+1, i1, i2, i3] * (1 - y3) + values[i0+1, i1, i2, i3+1] * y3
+        c101 = values[i0+1, i1, i2+1, i3] * (1 - y3) + values[i0+1, i1, i2+1, i3+1] * y3
+        c110 = values[i0+1, i1+1, i2, i3] * (1 - y3) + values[i0+1, i1+1, i2, i3+1] * y3
+        c111 = values[i0+1, i1+1, i2+1, i3] * (1 - y3) + values[i0+1, i1+1, i2+1, i3+1] * y3
+
+        c00 = c000 * (1 - y2) + c001 * y2
+        c01 = c010 * (1 - y2) + c011 * y2
+        c10 = c100 * (1 - y2) + c101 * y2
+        c11 = c110 * (1 - y2) + c111 * y2
+
+        out[p] = (c00 * (1 - y1) + c01 * y1) * (1 - y0) + (c10 * (1 - y1) + c11 * y1) * y0
 
 
 def evaluate_linear_3d(
@@ -78,6 +78,7 @@ def evaluate_linear_3d(
         long n_points = indices.shape[1]
         long i0, i1, i2, p
         double y0, y1, y2
+        double c00, c01, c10, c11
 
     for p in range(n_points):
         i0 = indices[0, p]
@@ -92,16 +93,13 @@ def evaluate_linear_3d(
         y1 = norm_distances[1, p]
         y2 = norm_distances[2, p]
 
-        out[p] = (
-            values[i0, i1, i2] * (1 - y0) * (1 - y1) * (1 - y2) +
-            values[i0, i1, i2+1] * (1 - y0) * (1 - y1) * y2 +
-            values[i0, i1+1, i2] * (1 - y0) * y1 * (1 - y2) +
-            values[i0, i1+1, i2+1] * (1 - y0) * y1 * y2 +
-            values[i0+1, i1, i2] * y0 * (1 - y1) * (1 - y2) +
-            values[i0+1, i1, i2+1] * y0 * (1 - y1) * y2 +
-            values[i0+1, i1+1, i2] * y0 * y1 * (1 - y2) +
-            values[i0+1, i1+1, i2+1] * y0 * y1 * y2
-        )
+        # Interpolate over one dimension at a time, starting from the last
+        c00 = values[i0, i1, i2] * (1 - y2) + values[i0, i1, i2+1] * y2
+        c01 = values[i0, i1+1, i2] * (1 - y2) + values[i0, i1+1, i2+1] * y2
+        c10 = values[i0+1, i1, i2] * (1 - y2) + values[i0+1, i1, i2+1] * y2
+        c11 = values[i0+1, i1+1, i2] * (1 - y2) + values[i0+1, i1+1, i2+1] * y2
+
+        out[p] = (c00 * (1 - y1) + c01 * y1) * (1 - y0) + (c10 * (1 - y1) + c11 * y1) * y0
 
 
 def evaluate_linear_2d(
@@ -114,6 +112,7 @@ def evaluate_linear_2d(
         long n_points = indices.shape[1]
         long i0, i1, p
         double y0, y1
+        double c0, c1
 
     for p in range(n_points):
         i0 = indices[0, p]
@@ -126,12 +125,11 @@ def evaluate_linear_2d(
         y0 = norm_distances[0, p]
         y1 = norm_distances[1, p]
 
-        out[p] = (
-            values[i0, i1] * (1 - y0) * (1 - y1) +
-            values[i0, i1+1] * (1 - y0) * y1 +
-            values[i0+1, i1] * y0 * (1 - y1) +
-            values[i0+1, i1+1] * y0 * y1
-        )
+        # Interpolate over one dimension at a time, starting from the last
+        c0 = values[i0, i1] * (1 - y1) + values[i0, i1+1] * y1
+        c1 = values[i0+1, i1] * (1 - y1) + values[i0+1, i1+1] * y1
+
+        out[p] = c0 * (1 - y0) + c1 * y0
 
 
 def evaluate_linear_1d(
