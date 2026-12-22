@@ -89,6 +89,12 @@ bullets = [
 ]
 
 [[change]]
+release = "0.25.0"
+bullets = [
+    "CoCiP selects the meteorology around the flights before copying it, instead of copying the full meteorology first. This improves runtime.",
+]
+
+[[change]]
 release = "0.25.9"
 bullets = [
     "New engine thrust setting methodology, based on ECLIF II nvPM measurements, which changes the nvPM number emissions index.",
@@ -298,4 +304,11 @@ bullets = [
 release = "0.63.1"
 bullets = [
     "Fix of the minimum turbulent vertical velocity squared in 0.61.0.",
+]
+
+[[change]]
+release = "0.66.1"
+bullets = [
+    "CoCiP computes the apparent emission index of the extended K15 model only at initially persistent waypoints, which improves runtime.",
+    "Other optimizations and interpolation enhancements improve runtime.",
 ]
