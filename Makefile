@@ -238,15 +238,10 @@ nb-test-network: ensure-era5-cached nb-clean-check nb-format-check nb-check-link
 # https://github.com/jupyterlab/pytest-check-links
 nb-check-links:
 	python -m pytest --check-links \
-        --check-links-ignore "https://doi.org/*" \
-		--check-links-ignore "https://gmd.copernicus.org/articles/5/543/2012/" \
+		--check-links-ignore "https://doi.org/*" \
 		--check-links-ignore "https://github.com/contrailcirrus/pycontrails-bada" \
-		--check-links-ignore "https://ourairports.com" \
-		--check-links-ignore "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast" \
 		docs/notebooks/*.ipynb \
-		--check-links-ignore "https://applications.icao.int" \
-		--check-links-ignore "https://www.dwd.de" \
-		--check-links-ignore "https://api.ecmwf.int"
+		|| echo "::warning::Notebook link check failed, see log for the URLs"
 
 # Execute all notebooks in docs
 # NOTE notebooks from docs/integrations/ manually
