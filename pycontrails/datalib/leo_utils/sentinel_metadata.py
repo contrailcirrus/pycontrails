@@ -33,12 +33,8 @@ BAND_ID_MAPPING = {
 
 
 def _band_id(band: str) -> int:
-    """Get band ID used in some metadata files."""
-    if band in (f"B{i:2d}" for i in range(1, 9)):
-        return int(band[1:]) - 1
-    if band == "B8A":
-        return 8
-    return int(band[1:])
+    """Return the zero-based band ID used in the Sentinel-2 metadata files."""
+    return BAND_ID_MAPPING[band]
 
 
 def parse_viewing_incidence_angle_by_detector(
