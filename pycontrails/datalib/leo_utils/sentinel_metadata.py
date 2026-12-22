@@ -10,6 +10,7 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 import pyproj
+import scipy.ndimage
 import xarray as xr
 from scipy.interpolate import griddata
 
@@ -284,6 +285,12 @@ def read_image_coordinates(meta: str, band: str) -> tuple[np.ndarray, np.ndarray
     return x, y
 
 
+def _upsample(arr: npt.NDArray[np.floating], shape: tuple[int, int]) -> npt.NDArray[np.floating]:
+    """Upsample a 2D array with bilinear interpolation."""
+    zoom = (shape[0] / arr.shape[0], shape[1] / arr.shape[1])
+    return scipy.ndimage.zoom(arr, zoom, order=1, mode="nearest", grid_mode=True)
+
+
 def parse_high_res_viewing_incidence_angles(
     tile_metadata_path: str, detector_band_metadata_path: str, scale: int = 10
 ) -> xr.Dataset:
@@ -311,16 +318,6 @@ def parse_high_res_viewing_incidence_angles(
     ValueError
         If required data (zenith or azimuth) cannot be parsed.
     """
-    try:
-        import skimage.transform
-    except ModuleNotFoundError as exc:
-        dependencies.raise_module_not_found_error(
-            name="landsat module",
-            package_name="scikit-image",
-            module_not_found_error=exc,
-            pycontrails_optional_package="sat",
-        )
-
     # Load the detector mask
     detector_mask = parse_high_res_detector_mask(
         detector_band_metadata_path, tile_metadata_path, scale=scale
@@ -336,14 +333,7 @@ def parse_high_res_viewing_incidence_angles(
     low_res_zenith = extrapolate_array(low_res_zenith)
 
     # Upsample zenith angles to high resolution
-    high_res_zenith = skimage.transform.resize(
-        low_res_zenith,
-        output_shape=detector_mask.shape,
-        order=1,
-        mode="edge",
-        anti_aliasing=True,
-        preserve_range=True,
-    )
+    high_res_zenith = _upsample(low_res_zenith, detector_mask.shape)
 
     # Dictionary to store upsampled azimuth data per detector
     low_res_azimuth_dict = {}
@@ -356,14 +346,7 @@ def parse_high_res_viewing_incidence_angles(
         azi_array = np.array(azi, dtype=np.float64)
         azi_extrapolated = extrapolate_array(azi_array)
 
-        azi_extrapolated_highres = skimage.transform.resize(
-            azi_extrapolated,
-            output_shape=detector_mask.shape,
-            order=1,
-            mode="edge",
-            anti_aliasing=True,
-            preserve_range=True,
-        )
+        azi_extrapolated_highres = _upsample(azi_extrapolated, detector_mask.shape)
 
         low_res_azimuth_dict[detector_id] = azi_extrapolated_highres
 
