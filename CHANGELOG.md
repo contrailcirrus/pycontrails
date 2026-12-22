@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- Remove `landsat_metadata.open_landsat_metadata`. Use `landsat.query` to find scenes by time and region.
+
 ### Fixes
 
 - Compute the scan time in `Landsat.colocate` and `Landsat.colocate_flight` from the detector polynomials in the ANG file instead of adding a fixed delay of 2 s for odd detectors and -2 s for even detectors. Both methods take a new `band` parameter, defaulting to `"B3"`. Remove `landsat_metadata.get_time_delay_detector`.
