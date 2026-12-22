@@ -170,3 +170,17 @@ jobs:
               change = "—" if a in (None, 0) or b is None else f"{(b / a - 1) * 100:+.3f}%"
               print(f"| {label} | {old_text} | {new_text} | {change} |")
           EOF
+
+  # Rebuild the docs so the benchmark page includes the new results
+  docs:
+    needs: benchmark
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Run the docs workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh workflow run docs.yaml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
