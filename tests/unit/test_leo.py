@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pyproj
 import pytest
+import rasterio
 import shapely
 import xarray as xr
 
@@ -339,6 +340,37 @@ def test_landsat_get_thermal_bands(
     )
 
     ds.close()
+
+
+def test_landsat_get_with_bounds(
+    landsat_fixture_product_id: str,
+    landsat_fixture_cachestore: cache.DiskCacheStore,
+) -> None:
+    """Test that Landsat.get(..., bounds) returns the pixels and coordinates inside the bounds."""
+    pid = landsat_fixture_product_id
+    cachestore = landsat_fixture_cachestore
+    x, y = landsat._read_image_coordinates(cachestore.path(f"{pid}/{pid}_MTL.txt"), "B9")
+
+    # Write a toy image to the cachestore
+    img = np.arange(900, dtype="uint16").reshape(30, 30)
+    with rasterio.open(
+        cachestore.path(f"{pid}/{pid}_B9.TIF"),
+        "w",
+        width=30,
+        height=30,
+        count=1,
+        dtype="uint16",
+        crs="EPSG:32633",
+        transform=rasterio.Affine.scale(30.0),
+    ) as dst:
+        dst.write(img, 1)
+
+    # Read it via handler.get(..., bounds)
+    handler = landsat.Landsat(pid, bands="B9", cachestore=cachestore)
+    da = handler.get(reflective="raw", bounds=(x[10], y[25], x[13], y[20]))["B9"]
+    np.testing.assert_array_equal(da, img[20:26, 10:14])
+    np.testing.assert_array_equal(da["x"], x[10:14])
+    np.testing.assert_array_equal(da["y"], y[20:26])
 
 
 @pytest.mark.network

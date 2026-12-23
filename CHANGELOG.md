@@ -20,6 +20,7 @@
 
 - Retry ICON file downloads from the DWD Open Data Server up to three times when the connection fails.
 - Retry STAC search requests in `landsat.query`, `landsat.intersect`, `sentinel.query` and `sentinel.intersect`.
+- Add a `bounds` parameter to `Landsat.get` to read only part of a scene. With the `"gcs"` source, only that subset of the scene is downloaded via [`rasterio` windowed reads](https://rasterio.readthedocs.io/en/stable/topics/windowed-rw.html).
 
 ## 0.67.0
 

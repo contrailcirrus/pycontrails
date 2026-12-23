@@ -60,6 +60,7 @@ except ModuleNotFoundError as exc:
 
 try:
     import rasterio
+    import rasterio.windows
 except ModuleNotFoundError as exc:
     dependencies.raise_module_not_found_error(
         name="landsat module",
@@ -255,7 +256,10 @@ class Landsat:
         return [b for b in self.bands if b in ["B10", "B11"]]
 
     def get(
-        self, reflective: str = "reflectance", thermal: str = "brightness_temperature"
+        self,
+        reflective: str = "reflectance",
+        thermal: str = "brightness_temperature",
+        bounds: tuple[float, float, float, float] | None = None,
     ) -> xr.Dataset:
         """Retrieve Landsat imagery.
 
@@ -269,6 +273,10 @@ class Landsat:
             One of {"raw", "radiance", "brightness_temperature"}.
             Whether to return raw values or rescaled radiances or brightness temperatures
             for thermal bands. By default, return brightness temperatures.
+        bounds : tuple[float, float, float, float] | None, optional
+            Return only the pixels with centers inside ``(x_min, y_min, x_max, y_max)``, in the
+            CRS of the image. With the ``"gcs"`` source, only this part of each band is
+            downloaded, and it is not cached. By default, return the full image.
 
         Returns
         -------
@@ -286,14 +294,19 @@ class Landsat:
             )
             raise ValueError(msg)
 
-        paths = self._fetch([f"{band}.TIF" for band in self.bands] + ["MTL.txt"])
+        files = [f"{band}.TIF" for band in self.bands]
+        if bounds is not None and self.source == "gcs":
+            # Only download the MTL file here. The bands are downloaded in _read via rasterio
+            paths = self._fetch(["MTL.txt"]) | {file: self._gcs_url(file) for file in files}
+        else:
+            paths = self._fetch([*files, "MTL.txt"])
         meta = paths["MTL.txt"]
 
         data = {}
         for band in self.reflective_bands:
-            data[band] = _read(paths[f"{band}.TIF"], meta, band, reflective)
+            data[band] = _read(paths[f"{band}.TIF"], meta, band, reflective, bounds)
         for band in self.thermal_bands:
-            data[band] = _read(paths[f"{band}.TIF"], meta, band, thermal)
+            data[band] = _read(paths[f"{band}.TIF"], meta, band, thermal, bounds)
 
         return xr.Dataset(data)
 
@@ -482,33 +495,62 @@ def _check_band_resolution(bands: Iterable[str]) -> None:
         raise ValueError(msg)
 
 
-def _read(path: str, meta: str, band: str, processing: str) -> xr.DataArray:
+def _read(
+    path: str,
+    meta: str,
+    band: str,
+    processing: str,
+    bounds: tuple[float, float, float, float] | None,
+) -> xr.DataArray:
     """Read imagery data from Landsat files."""
-    with rasterio.open(path) as src:
-        img = src.read(1)
+    x, y = _read_image_coordinates(meta, band)
+
+    window = None
+    if bounds is not None:
+        x_min, y_min, x_max, y_max = bounds
+        rows = np.flatnonzero((y >= y_min) & (y <= y_max))
+        cols = np.flatnonzero((x >= x_min) & (x <= x_max))
+        if not rows.size or not cols.size:
+            msg = f"No pixels of the image are inside bounds {bounds}"
+            raise ValueError(msg)
+
+        window = rasterio.windows.Window.from_slices(
+            rows=(rows[0], rows[-1] + 1),
+            cols=(cols[0], cols[-1] + 1),
+        )
+        x = x[cols]
+        y = y[rows]
+
+    options: dict[str, str | int] = {}
+    if path.startswith("gs://"):
+        # Let GDAL download the window using the credentials and project of gcsfs
+        fs = gcsfs.GCSFileSystem(requester_pays=True)
+        fs.credentials.maybe_refresh()
+        token = fs.credentials.credentials.token
+        headers = f"Authorization: Bearer {token},x-goog-user-project: {fs.project}"
+        options["GDAL_HTTP_HEADERS"] = headers
+        options["GDAL_HTTP_MAX_RETRY"] = 5  # GDAL does not retry by default
+        options["GDAL_HTTP_RETRY_DELAY"] = 1  # seconds
+
+    with rasterio.Env(**options), rasterio.open(path) as src:
+        img = src.read(1, window=window)
         crs = pyproj.CRS.from_epsg(src.crs.to_epsg())
 
     img = _rescale(img, meta, band, processing)
 
-    x, y = _read_image_coordinates(meta, band)
-
+    units = {
+        "raw": "none",
+        "radiance": "W/m^2/sr/um",
+        "reflectance": "nondim",
+        "brightness_temperature": "K",
+    }
     da = xr.DataArray(
         data=img,
         coords={"y": y, "x": x},
         dims=("y", "x"),
         attrs={
             "long_name": f"{band} {processing.replace('_', ' ')}",
-            "units": (
-                "W/m^2/sr/um"
-                if processing == "radiance"
-                else (
-                    "nondim"
-                    if processing == "reflectance"
-                    else "K"
-                    if processing == "brightness_temperature"
-                    else "none"
-                )
-            ),
+            "units": units[processing],
             "crs": crs,
         },
     )
