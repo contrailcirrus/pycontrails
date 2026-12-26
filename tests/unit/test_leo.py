@@ -633,6 +633,30 @@ def test_sentinel_colocate_flight(sentinel_cachestore: cache.DiskCacheStore) -> 
 
 
 @pytest.mark.network
+def test_sentinel_pixel_centers(
+    sentinel_cachestore: cache.DiskCacheStore,
+    sentinel_base_url: str,
+    sentinel_granule_id: str,
+) -> None:
+    """Check the image coordinates against the georeferencing metadata stored in the image."""
+    handler = sentinel.Sentinel(
+        sentinel_base_url,
+        sentinel_granule_id,
+        bands="B10",
+        cachestore=sentinel_cachestore,
+    )
+    da = handler.get(reflective="raw")["B10"]
+
+    # Check agreement with rasterio
+    with rasterio.open(handler._get_jp2("B10")) as src:
+        first = src.xy(0, 0, offset="center")
+        last = src.xy(src.height - 1, src.width - 1, offset="center")
+
+    assert (da["x"][0], da["y"][0]) == first
+    assert (da["x"][-1], da["y"][-1]) == last
+
+
+@pytest.mark.network
 def test_sentinel_scan_time_far_datastrip_start(sentinel_cachestore: cache.DiskCacheStore) -> None:
     """Test the scan time of a granule whose datastrip starts far east of its UTM zone.
 
@@ -828,6 +852,6 @@ def test_sentinel_generate_true_color_rgb(
     assert rgb.max() == 1.0
     assert isinstance(crs, pyproj.CRS)
     assert crs.to_epsg() == 32659
-    assert extent == (499980.0, 609770.0, 6290230.0, 6400020.0)
+    assert extent == (499985.0, 609775.0, 6290225.0, 6400015.0)
 
     ds.close()

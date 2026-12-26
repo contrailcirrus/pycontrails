@@ -219,7 +219,9 @@ def parse_high_res_detector_mask(
         # Rasterize the detector polygons on the 10 m grid of the tile
         x, y = read_image_coordinates(tile_metadata_path, "B03")
         resolution = 10 * scale
-        transform = rasterio.transform.from_origin(x[0], y[0], resolution, resolution)
+        west = x[0] - 5
+        north = y[0] + 5
+        transform = rasterio.transform.from_origin(west, north, resolution, resolution)
         return rasterio.features.rasterize(
             [(geom, det_id) for geom, det_id in zip(gdf.geometry, gdf.detector_id, strict=False)],
             out_shape=(y.size // scale, x.size // scale),
@@ -276,11 +278,9 @@ def read_image_coordinates(meta: str, band: str) -> tuple[np.ndarray, np.ndarray
         msg = f"Could not find image size for resolution of {resolution} m"
         raise ValueError(msg)
 
-    # compute pixel coordinates
-    xlim = (ulx, ulx + (nx - 1) * dx)
-    ylim = (uly, uly + (ny - 1) * dy)  # dy is < 0
-    x = np.linspace(xlim[0], xlim[1], nx)
-    y = np.linspace(ylim[0], ylim[1], ny)
+    # ULX and ULY are the outer corner of the upper left pixel
+    x = ulx + dx * (np.arange(nx) + 0.5)
+    y = uly + dy * (np.arange(ny) + 0.5)  # dy is < 0
 
     return x, y
 
@@ -367,10 +367,11 @@ def parse_high_res_viewing_incidence_angles(
     x_min, x_max = float(x_img.min()), float(x_img.max())
     y_min, y_max = float(y_img.min()), float(y_img.max())
 
-    # Create evenly spaced coordinate arrays that span the UTM extent
+    # Compute the centers of the cells of the detector mask
     height, width = high_res_zenith.shape
-    x_coords = np.linspace(x_min, x_max, num=width)
-    y_coords = np.linspace(y_max, y_min, num=height)  # y decreases in image space
+    resolution = 10 * scale
+    x_coords = x_img[0] - 5 + resolution * (np.arange(width) + 0.5)
+    y_coords = y_img[0] + 5 - resolution * (np.arange(height) + 0.5)  # y decreases in image space
 
     # Save the extent for metadata
     extent = (x_min, x_max, y_min, y_max)
