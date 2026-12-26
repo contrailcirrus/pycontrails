@@ -357,14 +357,13 @@ def parse_high_res_viewing_incidence_angles(
     if not low_res_azimuth_dict:
         raise ValueError("No azimuth data could be parsed for any detector.")
 
-    # Initialize high-res azimuth array
-    high_res_azimuth = np.zeros_like(detector_mask, dtype=np.float32)
-    for i in range(detector_mask.shape[0]):
-        for j in range(detector_mask.shape[1]):
-            pixel_val = detector_mask[i, j]
-            high_res_azimuth[i, j] = process_pixel(
-                pixel_val, (i, j), detector_mask.shape, low_res_azimuth_dict
-            )
+    # Take the azimuth of each cell from the detector that scanned it
+    detector_ids = [int(k) for k in low_res_azimuth_dict]
+    detector = np.clip(detector_mask, min(detector_ids), max(detector_ids))
+    high_res_azimuth = np.full(detector_mask.shape, np.nan, dtype=np.float32)
+    for detector_id, azimuth in low_res_azimuth_dict.items():
+        selected = detector == int(detector_id)
+        high_res_azimuth[selected] = azimuth[selected]
 
     # Get UTM coordinates from the image
     x_img, y_img = read_image_coordinates(tile_metadata_path, "B03")
@@ -658,40 +657,6 @@ def _calculate_timedeltas(detector_times: dict[int, str]) -> dict[int, pd.Timede
 
 # -----------------------------------------------------------------------------------
 # Viewing angle correction helper functions
-
-
-def process_pixel(
-    pixel_val: int,
-    pixel_location: tuple[int, int],
-    image_shape: tuple[int, ...],
-    azimuth_dict: dict[str, np.ndarray],
-) -> float:
-    """Map a pixel value and location to an azimuth value."""
-    # Convert dict keys to integers once
-    available_detectors = sorted(int(k) for k in azimuth_dict)
-    min_det = available_detectors[0]
-    max_det = available_detectors[-1]
-
-    # Inside your loop or function:
-    pixel_val = int(pixel_val)  # Ensure it's an integer
-    pixel_val = max(min(pixel_val, max_det), min_det)  # Clip to valid range
-    azi_array = azimuth_dict[str(pixel_val)]
-
-    # remap the pixel location to the 23x23 grid
-    i, j = pixel_location
-    H, W = image_shape
-    low_res_height, low_res_width = azi_array.shape
-
-    # Map (i,j) from high-res to low-res pixel coordinates
-    low_res_y = int(i * low_res_height / H)
-    low_res_x = int(j * low_res_width / W)
-
-    # Clamp to bounds (just in case)
-    low_res_y = min(low_res_y, low_res_height - 1)
-    low_res_x = min(low_res_x, low_res_width - 1)
-
-    # Get azimuth value at mapped pixel
-    return azi_array[low_res_y, low_res_x]
 
 
 def extrapolate_array(array: np.ndarray) -> np.ndarray:
