@@ -310,15 +310,23 @@ class Sentinel:
         _, detector_band_sink = self._get_correction_meta()
         return get_detector_id(detector_band_sink, granule_sink, x, y)
 
-    def get_detector_mask(self) -> xr.DataArray:
-        """Return the ID (1 to 12) of the detector that scanned each 10 m pixel, else 0.
+    def get_detector_mask(self, band: str = "B03") -> xr.DataArray:
+        """Return the ID (1 to 12) of the detector that scanned each pixel of a band, else 0.
 
-        The IDs come from the B03 detector footprint, on the grid of the 10 m bands.
+        Parameters
+        ----------
+        band : str, optional
+            Spectral band whose detector footprint and pixel grid are used. Default is "B03".
+
+        Returns
+        -------
+        xr.DataArray
+            Detector IDs on the pixel grid of the band.
         """
         granule_sink, _ = self._get_meta()
-        _, detector_band_sink = self._get_correction_meta()
-        mask = parse_high_res_detector_mask(detector_band_sink, granule_sink, scale=1)
-        x, y = read_image_coordinates(granule_sink, "B03")
+        detector_band_sink = self._get_detector_mask_file(band)
+        mask = parse_high_res_detector_mask(detector_band_sink, granule_sink, scale=1, band=band)
+        x, y = read_image_coordinates(granule_sink, band)
         return xr.DataArray(mask, coords={"y": y, "x": x}, dims=("y", "x"))
 
     def get_time_delay_detector(
@@ -479,6 +487,24 @@ class Sentinel:
         _, _, datastrip_sink, detector_band_sink = self._meta_paths
         return datastrip_sink, detector_band_sink
 
+    def _detector_mask_url(self, band: str) -> str:
+        """Return the URL of the detector mask of a band, preferring JP2 over GML."""
+        qi_data_url = f"{self.base_url}/GRANULE/{self.granule_id}/QI_DATA/"
+        mask_files = [f for f in self.fs.ls(qi_data_url) if f"MSK_DETFOO_{band}" in f]
+        for ext in (".jp2", ".gml"):
+            for f in mask_files:
+                if f.endswith(ext):
+                    return f
+        raise FileNotFoundError(f"No .jp2 or .gml {band} detector mask found in {qi_data_url}")
+
+    def _get_detector_mask_file(self, band: str) -> str:
+        """Download the detector mask of a band and return the path to the cached file."""
+        url = self._detector_mask_url(band)
+        sink = self.cachestore.path(url.removeprefix(GCP_STRIP_PREFIX))
+        if not self.cachestore.exists(sink):
+            self.fs.get(url, sink)
+        return sink
+
     @functools.cached_property
     def _meta_paths(self) -> tuple[str, str, str, str]:
         """Download the granule, SAFE and datastrip metadata and the B03 detector mask concurrently.
@@ -500,36 +526,11 @@ class Sentinel:
 
         datastrip_id = matches[0].split("/")[-1].replace("_$folder$", "")
 
-        # Path to the QI_DATA folder
-        qi_data_url = f"{base_url}/GRANULE/{granule_id}/QI_DATA/"
-
-        # List files in QI_DATA (assuming fs can list directories)
-        files = fs.ls(qi_data_url)
-
-        # Filter for the detector mask files
-        mask_files = [f for f in files if "MSK_DETFOO_B03" in f]
-
-        if not mask_files:
-            raise FileNotFoundError(f"No detector mask found in {qi_data_url}")
-
-        # Choose the first available file (could prioritize .jp2 over .gml if needed)
-        mask_file = None
-        for ext in [".jp2", ".gml"]:
-            for f in mask_files:
-                if f.endswith(ext):
-                    mask_file = f
-                    break
-            if mask_file:
-                break
-
-        if mask_file is None:
-            raise FileNotFoundError(f"No .jp2 or .gml detector mask found in {qi_data_url}")
-
         urls = [
             f"{base_url}/GRANULE/{granule_id}/MTD_TL.xml",
             f"{base_url}/MTD_MSIL1C.xml",
             f"{base_url}/DATASTRIP/{datastrip_id}/MTD_DS.xml",
-            mask_file,
+            self._detector_mask_url("B03"),
         ]
         sinks = [self.cachestore.path(url.removeprefix(GCP_STRIP_PREFIX)) for url in urls]
         missing = [i for i, sink in enumerate(sinks) if not self.cachestore.exists(sink)]

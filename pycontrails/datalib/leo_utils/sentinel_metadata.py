@@ -144,6 +144,7 @@ def parse_high_res_detector_mask(
     metadata_path: str,
     tile_metadata_path: str,
     scale: int = 10,
+    band: str = "B03",
 ) -> npt.NDArray[np.integer]:
     """
     Load in the detector mask from either JP2 or GML file.
@@ -151,8 +152,8 @@ def parse_high_res_detector_mask(
     - JP2: Reads pixel-level mask indicating which detector [1-12] captured each pixel.
     - GML: Converts detector polygons to raster mask, where each pixel corresponds to a detector ID.
 
-    Lower the resolution with 'scale' to speed up processing.
-    Scale 1 -> 10m resolution. Scale 10 -> 100m resolution.
+    Lower the resolution with 'scale' to speed up processing. For a 10 m band,
+    scale 1 -> 10m resolution and scale 10 -> 100m resolution.
 
     Parameters
     ----------
@@ -162,6 +163,8 @@ def parse_high_res_detector_mask(
         Path to the tile metadata XML file (MTD_TL.xml), which places the GML polygons.
     scale : int
         Factor by which to lower the resolution.
+    band : str, optional
+        Spectral band of the mask, which gives the pixel grid of a GML file. Default is "B03".
 
     Returns
     -------
@@ -216,11 +219,12 @@ def parse_high_res_detector_mask(
 
         gdf["detector_id"] = gdf["gml_id"].apply(_extract_detector_id)
 
-        # Rasterize the detector polygons on the 10 m grid of the tile
-        x, y = read_image_coordinates(tile_metadata_path, "B03")
-        resolution = 10 * scale
-        west = x[0] - 5
-        north = y[0] + 5
+        # Rasterize the detector polygons on the pixel grid of the band
+        x, y = read_image_coordinates(tile_metadata_path, band)
+        pixel_size = _band_resolution(band)
+        resolution = pixel_size * scale
+        west = x[0] - pixel_size / 2
+        north = y[0] + pixel_size / 2
         transform = rasterio.transform.from_origin(west, north, resolution, resolution)
         return rasterio.features.rasterize(
             [(geom, det_id) for geom, det_id in zip(gdf.geometry, gdf.detector_id, strict=False)],
