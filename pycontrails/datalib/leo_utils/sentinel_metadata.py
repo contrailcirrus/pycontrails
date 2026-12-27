@@ -292,7 +292,7 @@ def read_image_coordinates(meta: str, band: str) -> tuple[np.ndarray, np.ndarray
 def _upsample(arr: npt.NDArray[np.floating], shape: tuple[int, int]) -> npt.NDArray[np.floating]:
     """Upsample a 2D array with bilinear interpolation."""
     zoom = (shape[0] / arr.shape[0], shape[1] / arr.shape[1])
-    return scipy.ndimage.zoom(arr, zoom, order=1, mode="nearest", grid_mode=True)
+    return scipy.ndimage.zoom(arr, zoom, order=1, mode="nearest")
 
 
 def parse_high_res_viewing_incidence_angles(
