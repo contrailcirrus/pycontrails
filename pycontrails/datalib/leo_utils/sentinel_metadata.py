@@ -212,7 +212,7 @@ def parse_high_res_detector_mask(
 
         # Extract detector_id from gml_id (assuming format contains "-Bxx-<id>-")
         def _extract_detector_id(gml_id: str) -> int:
-            match = re.search(r"-B\d+-(\d+)-", gml_id)
+            match = re.search(r"-B\w+-(\d+)-", gml_id)
             if match:
                 return int(match.group(1))
             return 0
@@ -296,7 +296,10 @@ def _upsample(arr: npt.NDArray[np.floating], shape: tuple[int, int]) -> npt.NDAr
 
 
 def parse_high_res_viewing_incidence_angles(
-    tile_metadata_path: str, detector_band_metadata_path: str, scale: int = 10
+    tile_metadata_path: str,
+    detector_band_metadata_path: str,
+    scale: int = 10,
+    band: str = "B03",
 ) -> xr.Dataset:
     """
     Parse high-resolution viewing incidence angles (zenith and azimuth).
@@ -308,7 +311,10 @@ def parse_high_res_viewing_incidence_angles(
     detector_band_metadata_path : str
         Path to the detector-specific metadata file (e.g., MTD_DETFOO_B03.jp2).
     scale : int, optional
-        Desired resolution scale (default is 10, e.g., 10 for 10m resolution).
+        Factor by which to lower the resolution of the band. Default is 10, which gives
+        100 m resolution for a 10 m band.
+    band : str, optional
+        Spectral band of the angles and the detector mask. Default is "B03".
 
     Returns
     -------
@@ -324,13 +330,14 @@ def parse_high_res_viewing_incidence_angles(
     """
     # Load the detector mask
     detector_mask = parse_high_res_detector_mask(
-        detector_band_metadata_path, tile_metadata_path, scale=scale
+        detector_band_metadata_path, tile_metadata_path, scale=scale, band=band
     )
     if detector_mask is None:
         raise ValueError("Detector mask could not be parsed.")
 
     # Load averaged low-resolution zenith angles
-    low_res_zenith, _ = parse_viewing_incidence_angles(tile_metadata_path)
+    band_id = str(_band_id(band))
+    low_res_zenith, _ = parse_viewing_incidence_angles(tile_metadata_path, band_id)
     if low_res_zenith is None:
         raise ValueError("Zenith angles could not be parsed.")
 
@@ -343,7 +350,9 @@ def parse_high_res_viewing_incidence_angles(
     low_res_azimuth_dict = {}
 
     for detector_id in [str(i) for i in range(1, 13)]:
-        zen, azi = parse_viewing_incidence_angle_by_detector(tile_metadata_path, detector_id, "2")
+        zen, azi = parse_viewing_incidence_angle_by_detector(
+            tile_metadata_path, detector_id, band_id
+        )
         if zen is None or azi is None or zen.size == 0 or azi.size == 0:
             continue
 
@@ -366,15 +375,17 @@ def parse_high_res_viewing_incidence_angles(
         high_res_azimuth[selected] = azimuth[selected]
 
     # Get UTM coordinates from the image
-    x_img, y_img = read_image_coordinates(tile_metadata_path, "B03")
+    x_img, y_img = read_image_coordinates(tile_metadata_path, band)
     x_min, x_max = float(x_img.min()), float(x_img.max())
     y_min, y_max = float(y_img.min()), float(y_img.max())
 
     # Compute the centers of the cells of the detector mask
     height, width = high_res_zenith.shape
-    resolution = 10 * scale
-    x_coords = x_img[0] - 5 + resolution * (np.arange(width) + 0.5)
-    y_coords = y_img[0] + 5 - resolution * (np.arange(height) + 0.5)  # y decreases in image space
+    pixel_size = _band_resolution(band)
+    resolution = pixel_size * scale
+    x_coords = x_img[0] - pixel_size / 2 + resolution * (np.arange(width) + 0.5)
+    # y decreases in image space
+    y_coords = y_img[0] + pixel_size / 2 - resolution * (np.arange(height) + 0.5)
 
     # Save the extent for metadata
     extent = (x_min, x_max, y_min, y_max)
@@ -527,7 +538,7 @@ def get_detector_id(
     x, y = np.atleast_1d(x, y)
 
     detector_mask = parse_high_res_detector_mask(
-        detector_band_metadata_path, tile_metadata_path, scale=10
+        detector_band_metadata_path, tile_metadata_path, scale=10, band=band
     )
 
     height, width = detector_mask.shape

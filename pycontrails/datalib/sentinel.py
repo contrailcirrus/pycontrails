@@ -276,7 +276,7 @@ class Sentinel:
         _, safe_meta_path = self._get_meta()
         return _rescale(raw, safe_meta_path, band, processing)
 
-    def get_viewing_angle_metadata(self, scale: int = 10) -> xr.Dataset:
+    def get_viewing_angle_metadata(self, scale: int = 10, band: str = "B03") -> xr.Dataset:
         """Return the dataset with viewing angles.
 
         See
@@ -284,13 +284,13 @@ class Sentinel:
         for details.
         """
         granule_meta_path, _ = self._get_meta()
-        _, detector_band_path = self._get_correction_meta()
+        detector_band_path = self._get_detector_mask_file(band)
         return parse_high_res_viewing_incidence_angles(
-            granule_meta_path, detector_band_path, scale=scale
+            granule_meta_path, detector_band_path, scale=scale, band=band
         )
 
     def get_detector_id(
-        self, x: npt.NDArray[np.floating], y: npt.NDArray[np.floating]
+        self, x: npt.NDArray[np.floating], y: npt.NDArray[np.floating], band: str = "B03"
     ) -> npt.NDArray[np.integer]:
         """Return the detector_id of the Sentinel-2 detector that imaged the given points.
 
@@ -300,6 +300,8 @@ class Sentinel:
             x coordinates of points in the Sentinel-2 image CRS
         y : npt.NDArray[np.floating]
             y coordinates of points in the Sentinel-2 image CRS
+        band : str, optional
+            Spectral band whose detector footprint is used. Default is "B03".
 
         Returns
         -------
@@ -307,8 +309,8 @@ class Sentinel:
             Detector IDs for each point. If a point is outside the image, the detector ID is 0.
         """
         granule_sink, _ = self._get_meta()
-        _, detector_band_sink = self._get_correction_meta()
-        return get_detector_id(detector_band_sink, granule_sink, x, y)
+        detector_band_sink = self._get_detector_mask_file(band)
+        return get_detector_id(detector_band_sink, granule_sink, x, y, band)
 
     def get_detector_mask(self, band: str = "B03") -> xr.DataArray:
         """Return the ID (1 to 12) of the detector that scanned each pixel of a band, else 0.
@@ -399,11 +401,11 @@ class Sentinel:
             ``longitude``, ``latitude``, ``altitude``, and ``variables`` at that time.
         """
         crs = self.get_crs()
-        ds_angles = self.get_viewing_angle_metadata()
+        ds_angles = self.get_viewing_angle_metadata(band=band)
         ephemeris = self.get_ephemeris()
 
         x, y = correction.parallax_correct(vector, crs, ds_angles)
-        offset = self.get_time_delay_detector(self.get_detector_id(x, y), band=band)
+        offset = self.get_time_delay_detector(self.get_detector_id(x, y, band), band=band)
         scan_time = correction.estimate_scan_time(ephemeris, crs, x, y) + offset
         return correction.colocate(vector, x, y, scan_time, group_by, variables)
 
