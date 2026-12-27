@@ -605,7 +605,8 @@ def sentinel_cachestore() -> Generator[cache.DiskCacheStore, None, None]:
 
 
 @pytest.mark.network
-def test_sentinel_colocate_flight(sentinel_cachestore: cache.DiskCacheStore) -> None:
+@pytest.mark.parametrize("band", ["B03", "B8A"])
+def test_sentinel_colocate_flight(sentinel_cachestore: cache.DiskCacheStore, band: str) -> None:
     """Test colocation of the IAGOS flight in the Sentinel-2 notebook."""
     path = pathlib.Path(__file__).parents[2] / "docs/notebooks/data/iagos-flight-sentinel.csv"
     df = pd.read_csv(path, parse_dates=["time"])
@@ -619,10 +620,10 @@ def test_sentinel_colocate_flight(sentinel_cachestore: cache.DiskCacheStore) -> 
     granule_id = "L1C_T30UWG_A014649_20191226T112436"
     handler = sentinel.Sentinel(base_url, granule_id, cachestore=sentinel_cachestore)
 
-    x, y, t = handler.colocate_flight(flight)
+    x, y, t = handler.colocate_flight(flight, band=band)
 
     # Confirm the colocated position is inside the image
-    ds = handler.get_viewing_angle_metadata()
+    ds = handler.get_viewing_angle_metadata(band=band)
     assert ds["x"].min() <= x <= ds["x"].max()
     assert ds["y"].min() <= y <= ds["y"].max()
 
