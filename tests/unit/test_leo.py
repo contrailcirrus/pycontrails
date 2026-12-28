@@ -820,6 +820,33 @@ def test_sentinel_get_reflective_bands(
 
 
 @pytest.mark.network
+def test_sentinel_get_with_bounds(
+    sentinel_cachestore: cache.DiskCacheStore,
+    sentinel_base_url: str,
+    sentinel_granule_id: str,
+) -> None:
+    """Confirm that ``bounds`` selects the same subset of the image as slicing."""
+    handler = sentinel.Sentinel(
+        sentinel_base_url,
+        sentinel_granule_id,
+        bands="B10",
+        cachestore=sentinel_cachestore,
+    )
+    ds = handler.get(reflective="raw")
+    x = ds["x"].values
+    y = ds["y"].values
+    bounds = (x[0], y[1100], x[1000], y[700])
+    window = {"x": slice(bounds[0], bounds[2]), "y": slice(bounds[3], bounds[1])}
+
+    ds_bounds = handler.get(reflective="raw", bounds=bounds)
+    xr.testing.assert_identical(ds_bounds, ds.sel(window))
+
+    mask = handler.get_detector_mask("B10")
+    mask_bounds = handler.get_detector_mask("B10", bounds=bounds)
+    xr.testing.assert_identical(mask_bounds, mask.sel(window))
+
+
+@pytest.mark.network
 def test_sentinel_rescale(
     sentinel_cachestore: cache.DiskCacheStore, sentinel_base_url: str, sentinel_granule_id: str
 ) -> None:
