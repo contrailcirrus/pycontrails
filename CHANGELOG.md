@@ -25,6 +25,7 @@
 - Add a `band` parameter to `Sentinel.get_detector_mask`, `Sentinel.get_detector_id`, and `Sentinel.get_viewing_angle_metadata`.
 - Add a `bounds` parameter to `Landsat.get` to read only part of a scene. With the `"gcs"` source, only that subset of the scene is downloaded via [`rasterio` windowed reads](https://rasterio.readthedocs.io/en/stable/topics/windowed-rw.html).
 - Download multiple bands in `Sentinel.get` concurrently.
+- Add a `bounds` parameter to `Sentinel.get`.
 
 ## 0.67.0
 

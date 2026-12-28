@@ -65,6 +65,7 @@ except ModuleNotFoundError as exc:
 
 try:
     import rasterio
+    import rasterio.windows
 except ModuleNotFoundError as exc:
     dependencies.raise_module_not_found_error(
         name="sentinel module",
@@ -248,7 +249,11 @@ class Sentinel:
             f"\tbands={sorted(self.bands)})"
         )
 
-    def get(self, reflective: str = "reflectance") -> xr.Dataset:
+    def get(
+        self,
+        reflective: str = "reflectance",
+        bounds: tuple[float, float, float, float] | None = None,
+    ) -> xr.Dataset:
         """Retrieve Sentinel-2 imagery.
 
         Parameters
@@ -256,6 +261,10 @@ class Sentinel:
         reflective : str, optional
             Set to "raw" to return raw values or "reflectance" for rescaled reflectances.
             By default, return reflectances.
+        bounds : tuple[float, float, float, float] | None, optional
+            Return only the pixels with centers inside ``(x_min, y_min, x_max, y_max)``, in the
+            CRS of the image. The full image of each band is downloaded and cached either way.
+            By default, return the full image.
 
         Returns
         -------
@@ -270,7 +279,7 @@ class Sentinel:
         with concurrent.futures.ThreadPoolExecutor() as pool:
             pool.map(self._get_jp2, self.bands)  # download to the cachestore
 
-        data = {band: self._get(band, reflective) for band in self.bands}
+        data = {band: self._get(band, reflective, bounds) for band in self.bands}
         return xr.Dataset(data)
 
     def rescale(
@@ -316,13 +325,18 @@ class Sentinel:
         detector_band_sink = self._get_detector_mask_file(band)
         return get_detector_id(detector_band_sink, granule_sink, x, y, band)
 
-    def get_detector_mask(self, band: str = "B03") -> xr.DataArray:
+    def get_detector_mask(
+        self, band: str = "B03", bounds: tuple[float, float, float, float] | None = None
+    ) -> xr.DataArray:
         """Return the ID (1 to 12) of the detector that scanned each pixel of a band, else 0.
 
         Parameters
         ----------
         band : str, optional
             Spectral band whose detector footprint and pixel grid are used. Default is "B03".
+        bounds : tuple[float, float, float, float] | None, optional
+            Return only the pixels with centers inside ``(x_min, y_min, x_max, y_max)``, in the
+            CRS of the image. By default, return the full mask.
 
         Returns
         -------
@@ -331,9 +345,19 @@ class Sentinel:
         """
         granule_sink, _ = self._get_meta()
         detector_band_sink = self._get_detector_mask_file(band)
-        mask = parse_high_res_detector_mask(detector_band_sink, granule_sink, scale=1, band=band)
         x, y = read_image_coordinates(granule_sink, band)
-        return xr.DataArray(mask, coords={"y": y, "x": x}, dims=("y", "x"))
+        window = _bounds_window(x, y, bounds)
+        rows, cols = window.toslices()
+
+        if detector_band_sink.endswith(".jp2"):
+            with rasterio.open(detector_band_sink) as src:
+                mask = src.read(1, window=window)
+        else:
+            mask = parse_high_res_detector_mask(
+                detector_band_sink, granule_sink, scale=1, band=band
+            )[rows, cols]
+
+        return xr.DataArray(mask, coords={"y": y[rows], "x": x[cols]}, dims=("y", "x"))
 
     def get_time_delay_detector(
         self, detector_id: npt.NDArray[np.integer], band: str = "B03"
@@ -451,11 +475,16 @@ class Sentinel:
 
     # -------------------------------------------------------------------------------------
 
-    def _get(self, band: str, processing: str) -> xr.DataArray:
+    def _get(
+        self,
+        band: str,
+        processing: str,
+        bounds: tuple[float, float, float, float] | None,
+    ) -> xr.DataArray:
         """Download Sentinel-2 band to the :attr:`cachestore` and return processed data."""
         jp2_path = self._get_jp2(band)
         granule_meta_path, safe_meta_path = self._get_meta()
-        return _read(jp2_path, granule_meta_path, safe_meta_path, band, processing)
+        return _read(jp2_path, granule_meta_path, safe_meta_path, band, processing, bounds)
 
     def _get_jp2(self, band: str) -> str:
         """Download Sentinel-2 imagery and return path to cached file."""
@@ -589,10 +618,41 @@ def _rescale(
     return out
 
 
-def _read(path: str, granule_meta: str, safe_meta: str, band: str, processing: str) -> xr.DataArray:
+def _bounds_window(
+    x: npt.NDArray[np.floating],
+    y: npt.NDArray[np.floating],
+    bounds: tuple[float, float, float, float] | None,
+) -> rasterio.windows.Window:
+    """Convert bounds in the image CRS to a rasterio window."""
+    if bounds is None:
+        return rasterio.windows.Window(0, 0, x.size, y.size)
+
+    x_min, y_min, x_max, y_max = bounds
+    rows = np.flatnonzero((y >= y_min) & (y <= y_max))
+    cols = np.flatnonzero((x >= x_min) & (x <= x_max))
+    if not rows.size or not cols.size:
+        msg = f"No pixels of the image are inside bounds {bounds}"
+        raise ValueError(msg)
+
+    return rasterio.windows.Window.from_slices(
+        rows=(rows[0], rows[-1] + 1), cols=(cols[0], cols[-1] + 1)
+    )
+
+
+def _read(
+    path: str,
+    granule_meta: str,
+    safe_meta: str,
+    band: str,
+    processing: str,
+    bounds: tuple[float, float, float, float] | None,
+) -> xr.DataArray:
     """Read imagery data from Sentinel-2 files."""
+    x, y = read_image_coordinates(granule_meta, band)
+    window = _bounds_window(x, y, bounds)
+    rows, cols = window.toslices()
     with rasterio.open(path) as src:
-        img = src.read(1)
+        img = src.read(1, window=window)
 
     img = _rescale(img, safe_meta, band, processing)
 
@@ -604,11 +664,9 @@ def _read(path: str, granule_meta: str, safe_meta: str, band: str, processing: s
     epsg = int(elem.text.split(":")[1])
     crs = pyproj.CRS.from_epsg(epsg)
 
-    x, y = read_image_coordinates(granule_meta, band)
-
     da = xr.DataArray(
         data=img,
-        coords={"y": y, "x": x},
+        coords={"y": y[rows], "x": x[cols]},
         dims=("y", "x"),
         attrs={
             "long_name": f"{band} {processing}",
