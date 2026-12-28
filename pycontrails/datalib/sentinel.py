@@ -6,6 +6,7 @@ STAC server, which lists Sentinel products from November 2016 onward.
 
 from __future__ import annotations
 
+import concurrent.futures
 import functools
 from collections.abc import Iterable
 from typing import Any
@@ -265,6 +266,9 @@ class Sentinel:
         if reflective not in available:
             msg = f"reflective band processing must be one of {available}"
             raise ValueError(msg)
+
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            pool.map(self._get_jp2, self.bands)  # download to the cachestore
 
         data = {band: self._get(band, reflective) for band in self.bands}
         return xr.Dataset(data)
