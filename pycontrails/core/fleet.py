@@ -277,12 +277,17 @@ class Fleet(Flight):
     ###################################
 
     @override
+    def segment_duration(self, dtype: npt.DTypeLike = np.float32) -> npt.NDArray[np.floating]:
+        dt_sec = super().segment_duration(dtype=dtype)
+        dt_sec[self.final_waypoints] = np.nan
+        return dt_sec
+
+    @override
     def segment_groundspeed(
         self, smooth: bool = False, window_length: int = 7, polyorder: int = 1
     ) -> npt.NDArray[np.floating]:
         horizontal_segment_length = geo.segment_haversine(self["longitude"], self["latitude"])
         dt_sec = self.segment_duration(dtype=horizontal_segment_length.dtype)
-        dt_sec[self.final_waypoints] = np.nan
         groundspeed = horizontal_segment_length / dt_sec
 
         if not smooth:
