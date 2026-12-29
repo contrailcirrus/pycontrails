@@ -13,7 +13,15 @@ import pytest
 from pyproj import Geod
 from scipy import signal
 
-from pycontrails import Flight, GeoVectorDataset, MetDataArray, MetDataset, SAFBlend, VectorDataset
+from pycontrails import (
+    Fleet,
+    Flight,
+    GeoVectorDataset,
+    MetDataArray,
+    MetDataset,
+    SAFBlend,
+    VectorDataset,
+)
 from pycontrails.core import flight
 from pycontrails.models.issr import ISSR
 from pycontrails.physics import constants, jet, units
@@ -662,6 +670,22 @@ def test_antimeridian_jump() -> None:
     d = fl.to_geojson_multilinestring(split_antimeridian=True)
     feature = d["features"][0]
     assert len(feature["geometry"]["coordinates"]) == 3
+
+
+def test_fleet_segment_duration() -> None:
+    """Time between flights is not a flight segment."""
+    fleet = Fleet(
+        data={"flight_id": [1, 1, 2, 2]},
+        longitude=[0.0, 1.0, 2.0, 3.0],
+        latitude=[0.0] * 4,
+        altitude=[10000.0] * 4,
+        time=np.datetime64("2022-01-01") + np.array([0, 60, 3600, 3720], dtype="timedelta64[s]"),
+    )
+
+    duration = fleet.segment_duration(dtype=np.float64)
+    assert duration.dtype == np.float64
+    np.testing.assert_array_equal(duration, [60, np.nan, 120, np.nan])
+    np.testing.assert_array_equal(fleet.segment_rocd(), [0, np.nan, 0, np.nan])
 
 
 def test_segment_properties(fl: Flight, rng: np.random.Generator) -> None:
