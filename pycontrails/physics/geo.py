@@ -56,6 +56,8 @@ def haversine[A: (np.ndarray, xr.DataArray)](lons0: A, lats0: A, lons1: A, lats1
     d_lats = lats1_rad - lats0_rad
 
     a = (np.sin(d_lats / 2.0)) ** 2 + cos_lats0 * cos_lats1 * ((np.sin(d_lons / 2.0)) ** 2)
+    # Roundoff can push the haversine just above 1 for antipodal points.
+    a = np.minimum(a, 1.0)
     cc = 2.0 * np.arctan2(a**0.5, (1.0 - a) ** 0.5)
     return constants.radius_earth * cc
 
