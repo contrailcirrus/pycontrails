@@ -638,7 +638,7 @@ def extract_visualization(
     return rgb, src_crs, src_extent
 
 
-def to_true_color(da: xr.DataArray, gamma: float = 2.2) -> npt.NDArray[np.floating]:
+def to_true_color(da: xr.DataArray, gamma: float = 2.2) -> npt.NDArray[np.float32]:
     """Compute 3d RGB array for the true color scheme.
 
     Parameters

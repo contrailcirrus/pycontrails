@@ -79,7 +79,7 @@ yamllint:
 	yamllint -d "{extends: default, rules: {line-length: {max: 100}}}" .
 
 mypy:
-	python -c 'import numpy; assert tuple(int(x) for x in numpy.__version__.split(".", 2)) >= (2, 5, 2), f"numpy >= 2.5.2 required, got {numpy.__version__}"'
+	python -c 'import numpy; assert tuple(int(x) for x in numpy.__version__.split(".")[:2]) >= (2, 6), f"numpy >= 2.6 required, got {numpy.__version__}"'
 	mypy pycontrails
 
 # Check that pytest-socket (dev dependency) is available

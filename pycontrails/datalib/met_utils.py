@@ -186,7 +186,7 @@ def ml_to_pl(ds: xr.Dataset, target_pl: npt.ArrayLike, extrapolate: bool = False
         will be as well. Call ``.compute()`` to compute the result eagerly.
 
     """
-    if np.isnan(target_pl).any():
+    if np.isnan(target_pl).any():  # type: ignore[arg-type]
         msg = "Target pressure levels must not contain NaN values."
         raise ValueError(msg)
 

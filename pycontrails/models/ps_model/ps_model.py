@@ -597,10 +597,10 @@ def wave_drag_coefficient[A: (np.ndarray, float)](
     m_cc = atyp_param.wing_constant - 0.10 * (c_lift / atyp_param.cos_sweep**2)
     x = mach_num * atyp_param.cos_sweep / m_cc
 
-    dx_j2 = np.maximum(x - atyp_param.j_2, np.float32(0.0))
+    dx_j2 = np.maximum(x - atyp_param.j_2, 0.0)
     c_d_w = atyp_param.cos_sweep**3 * atyp_param.j_1 * dx_j2 * dx_j2
 
-    dx_ref = np.maximum(x - atyp_param.x_ref, np.float32(0.0))
+    dx_ref = np.maximum(x - atyp_param.x_ref, 0.0)
     d_ref_4 = (dx_ref**2) ** 2  # avoid **4 for performance
     return c_d_w + atyp_param.j_3 * d_ref_4
 
@@ -708,7 +708,7 @@ def thrust_force[A: (np.ndarray, float)](
     theta = units.degrees_to_radians(theta)
     mg = aircraft_mass * constants.g
     f_thrust = (mg * np.cos(theta) * (c_d / c_l)) + (mg * np.sin(theta)) + aircraft_mass * dv_dt
-    return f_thrust.clip(min=0.0)
+    return np.maximum(f_thrust, 0.0)
 
 
 def engine_thrust_coefficient[A: (np.ndarray, float)](

@@ -13,7 +13,7 @@ import xarray as xr
 type DatetimeLike = datetime | pd.Timestamp | np.datetime64 | str
 
 
-def apply_nan_mask_to_arraylike[T: (np.ndarray, xr.DataArray)](arr: T, nan_mask: np.ndarray) -> T:
+def apply_nan_mask_to_arraylike[T: (np.ndarray, xr.DataArray)](arr: T, nan_mask: T) -> T:
     """Apply ``nan_mask`` to ``arr`` while maintaining the type.
 
     The parameter ``arr`` should have a ``float`` ``dtype``.
@@ -25,7 +25,7 @@ def apply_nan_mask_to_arraylike[T: (np.ndarray, xr.DataArray)](arr: T, nan_mask:
     ----------
     arr : T
         A :class:`~numpy.ndarray` or :class:`~xarray.DataArray` with ``np.float64`` entries
-    nan_mask : np.ndarray
+    nan_mask : T
         Boolean array of the same shape as ``arr``
 
     Returns

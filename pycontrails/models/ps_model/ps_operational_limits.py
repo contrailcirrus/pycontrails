@@ -64,7 +64,7 @@ def max_mach_number_by_altitude[A: (np.ndarray, float)](
         p_i_max = np.where(altitude_ft < 10000.0, 10510.0, p_i_max)  # type: ignore[assignment]
 
     return (
-        np.where(  # type: ignore[return-value]
+        np.where(
             air_pressure > p_inf_co,
             2.0**0.5
             * ((1.0 + (2.0 / constants.kappa) * (p_i_max / air_pressure)) ** 0.5 - 1.0) ** 0.5,
@@ -348,7 +348,7 @@ def max_usable_lift_coefficient[A: (np.ndarray, float)](
         1.8 + 0.160 * m_over_m_des - 1.085 * m_over_m_des**2,
         13.272 - 42.262 * m_over_m_des + 49.883 * m_over_m_des**2 - 19.683 * m_over_m_des**3,
     )
-    return c_l_maxu_over_c_l_do * c_l_do  # type: ignore[return-value]
+    return c_l_maxu_over_c_l_do * c_l_do
 
 
 def minimum_mach_num[A: (np.ndarray, float)](

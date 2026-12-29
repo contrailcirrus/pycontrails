@@ -194,7 +194,7 @@ def nvpm_emission_profiles_t4_t2(
     thrust_setting = fuel_flow / fuel_flow_max
     avg_temp = (temp_min + temp_max) / 2.0
 
-    t4_t2 = jet.thrust_setting_nd(
+    t4_t2 = jet.thrust_setting_nd(  # type: ignore[type-var]
         true_airspeed=0.0,
         thrust_setting=thrust_setting,
         T=avg_temp,

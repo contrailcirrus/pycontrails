@@ -112,7 +112,7 @@ def m_to_T_isa[A: (np.ndarray, xr.DataArray, float)](h: A) -> A:
         warnings.warn(msg, skip_file_prefixes=(__file__,))
 
     h_min = np.minimum(h, constants.h_tropopause)
-    return constants.T_msl + h_min * constants.T_lapse_rate  # type: ignore[return-value]
+    return constants.T_msl + h_min * constants.T_lapse_rate
 
 
 _POWER_TERM = -constants.g / (constants.T_lapse_rate * constants.R_d)

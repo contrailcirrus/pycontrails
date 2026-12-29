@@ -1123,7 +1123,7 @@ def _prepare_q_log_q_log_p(
         # Ignore the xarray warning
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="invalid value encountered in log")
-            da = np.log(da)  # type: ignore[assignment]
+            da = np.log(da)
 
     mda = MetDataArray._from_fastpath(da)
 

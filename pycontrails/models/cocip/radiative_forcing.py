@@ -547,7 +547,7 @@ def longwave_radiative_forcing(
     # use fancy indexing to re-assign values to 2d array of waypoint x habit type
     rf_lw_weighted = np.zeros_like(habit_weights_)
     rf_lw_weighted[idx0, idx1] = rf_lw_per_habit * habit_weights_[habit_weight_mask]
-    return np.sum(rf_lw_weighted, axis=1)
+    return rf_lw_weighted.sum(axis=1)
 
 
 def shortwave_radiative_forcing(
@@ -675,7 +675,7 @@ def shortwave_radiative_forcing(
     rf_sw_weighted = np.zeros_like(habit_weights_)
     rf_sw_weighted[idx0, idx1] = rf_sw_per_habit * habit_weights_[habit_weight_mask]
 
-    return np.sum(rf_sw_weighted, axis=1)
+    return rf_sw_weighted.sum(axis=1)
 
 
 def net_radiative_forcing(
@@ -1101,7 +1101,7 @@ def longwave_radiative_forcing_s2025(
     # use fancy indexing to re-assign values to 2d array of waypoint x habit type
     rf_lw_weighted = np.zeros_like(habit_weights_)
     rf_lw_weighted[idx0, idx1] = rf_lw_per_habit * habit_weights_[habit_weight_mask]
-    return np.sum(rf_lw_weighted, axis=1)
+    return rf_lw_weighted.sum(axis=1)
 
 
 def shortwave_radiative_forcing_s2025(
@@ -1237,7 +1237,7 @@ def shortwave_radiative_forcing_s2025(
     rf_sw_weighted = np.zeros_like(habit_weights_)
     rf_sw_weighted[idx0, idx1] = rf_sw_per_habit * habit_weights_[habit_weight_mask]
 
-    return np.sum(rf_sw_weighted, axis=1)
+    return rf_sw_weighted.sum(axis=1)
 
 
 # -----------------------------

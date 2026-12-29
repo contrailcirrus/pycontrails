@@ -158,7 +158,7 @@ def diffusivity_water_vapor[A: (np.ndarray, xr.DataArray, float)](T: A, p: A) ->
     # this only renders our code more boilerplate and less performant.
     # This comment is pasted several places in `pycontrails` -- they should all be
     # addressed at the same time.
-    T = np.clip(T, -40.0 - constants.absolute_zero, 40.0 - constants.absolute_zero)  # type: ignore[assignment]
+    T = np.clip(T, -40.0 - constants.absolute_zero, 40.0 - constants.absolute_zero)
     T0 = 273.15
     p0 = 101325.0
     return 0.0000211 * (T / T0) ** 1.94 * (p0 / p)
@@ -201,16 +201,7 @@ def e_sat_ice[A: (np.ndarray, xr.DataArray, float)](T: A) -> A:
     # return 6.112 * np.exp(22.46 * (T - 273.16) / (272.62 + T - 273.16))
 
     # Sonntag (1994) is used in CoCiP
-
-    # FIXME: Presently, mypy is not aware that numpy ufuncs will return `xr.DataArray``
-    # when xr.DataArray is passed in. This will get fixed at some point in the future
-    # as `numpy` their typing patterns, after which the "type: ignore" comment can
-    # get ripped out.
-    # We could explicitly check for `xr.DataArray` then use `xr.apply_ufunc`, but
-    # this only renders our code more boilerplate and less performant.
-    # This comment is pasted several places in `pycontrails` -- they should all be
-    # addressed at the same time.
-    return 100.0 * np.exp(  # type: ignore[return-value]
+    return 100.0 * np.exp(
         (-6024.5282 / T)
         + 24.7219
         + (0.010613868 * T)
@@ -232,7 +223,7 @@ def sonntag_e_sat_liquid[A: (np.ndarray, xr.DataArray, float)](T: A) -> A:
     A
         Saturation pressure of water vapor over liquid water, [:math:`Pa`]
     """
-    return 100.0 * np.exp(  # type: ignore[return-value]
+    return 100.0 * np.exp(
         -6096.9385 / T + 16.635794 - 0.02711193 * T + 1.673952 * 1e-5 * T**2 + 2.433502 * np.log(T)
     )
 
@@ -269,7 +260,7 @@ def mk05_e_sat_liquid[A: (np.ndarray, xr.DataArray, float)](T: A) -> A:
     Sonntag (1994) (see :func:`sonntag_e_sat_liquid`) is used in older versions of CoCiP.
     """
 
-    return np.exp(  # type: ignore[return-value]
+    return np.exp(
         54.842763
         - 6763.22 / T
         - 4.21 * np.log(T)
@@ -493,16 +484,7 @@ def pressure_dz[A: (np.ndarray, xr.DataArray, float)](T: A, p: A, dz: A | float)
     This is used to calculate the temperature gradient and wind shear.
     """
     dp = rho_d(T, p) * constants.g * dz
-
-    # FIXME: Presently, mypy is not aware that numpy ufuncs will return `xr.DataArray``
-    # when xr.DataArray is passed in. This will get fixed at some point in the future
-    # as `numpy` their typing patterns, after which the "type: ignore" comment can
-    # get ripped out.
-    # We could explicitly check for `xr.DataArray` then use `xr.apply_ufunc`, but
-    # this only renders our code more boilerplate and less performant.
-    # This comment is pasted several places in `pycontrails` -- they should all be
-    # addressed at the same time.
-    return np.minimum(p + dp, constants.p_surface)  # type: ignore[return-value]
+    return np.minimum(p + dp, constants.p_surface)
 
 
 def T_potential_gradient[A: (np.ndarray, xr.DataArray, float)](

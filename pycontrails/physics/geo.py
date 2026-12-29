@@ -523,7 +523,7 @@ def solar_constant[A: (np.ndarray, xr.DataArray)](theta_rad: A) -> A:
         + (0.000077 * np.sin(theta_rad * 2))
     )
 
-    return constants.solar_constant * orbital_effect  # type: ignore[return-value]
+    return constants.solar_constant * orbital_effect
 
 
 def cosine_solar_zenith_angle[A: (np.ndarray, xr.DataArray)](
@@ -669,7 +669,7 @@ def solar_declination_angle[A: (np.ndarray, xr.DataArray)](theta_rad: A) -> A:
     :func:`cosine_solar_zenith_angle`
     """
     return (
-        0.396372  # type: ignore[return-value]
+        0.396372
         - (22.91327 * np.cos(theta_rad))
         + (4.02543 * np.sin(theta_rad))
         - (0.387205 * np.cos(2 * theta_rad))
@@ -736,7 +736,7 @@ def orbital_correction_for_solar_hour_angle[A: (np.ndarray, xr.DataArray)](theta
     Tested against :cite:`noaaSolarCalculationDetails`
     """
     return (
-        0.004297  # type: ignore[return-value]
+        0.004297
         + (0.107029 * np.cos(theta_rad))
         - (1.837877 * np.sin(theta_rad))
         - (0.837378 * np.cos(2 * theta_rad))
