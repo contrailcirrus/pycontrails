@@ -365,7 +365,7 @@ def longitude_latitude_grid(
     t_window_sec = (pd.Timestamp(t_end) - pd.Timestamp(t_start)).total_seconds()
 
     flight_waypoints["persistent_contrails"] = np.where(
-        np.isnan(flight_waypoints["ef"]), 0.0, flight_waypoints["segment_length"]
+        np.nan_to_num(flight_waypoints["ef"]) == 0.0, 0.0, flight_waypoints["segment_length"]
     )
 
     # ----------------
