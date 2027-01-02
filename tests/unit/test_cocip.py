@@ -1368,6 +1368,14 @@ def test_gridded_and_time_slice_outputs() -> None:
     )
     np.testing.assert_allclose(ds["ef"].sum().values, contrails_t["ef"].sum())
 
+    # CoCiP sets ef to 0 at waypoints without contrail energy forcing
+    no_contrail = flight_waypoints_t["ef"] == 0.0
+    assert 0 < np.count_nonzero(no_contrail) < len(flight_waypoints_t)
+    np.testing.assert_allclose(
+        ds["persistent_contrails_formed"].sum() * 1000.0,
+        np.nansum(flight_waypoints_t["segment_length"][~no_contrail]),
+    )
+
     # rf_net is the mean over (t_start, t_end], which spans several CoCiP time steps here, on
     # a 0.5 degree grid that is coarser than the 0.25 degree met. Integrated over the grid and the
     # window, it must give back the energy forcing.
