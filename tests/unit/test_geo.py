@@ -50,6 +50,14 @@ def test_haversine(geod: pyproj.Geod, rand_geo_data: dict[str, np.ndarray]):
     assert np.round(d_meridian, 6) == 11077.577787
 
 
+def test_haversine_antipodes() -> None:
+    """Antipodal points are half a circumference apart at every latitude."""
+    lat = np.arange(-90.0, 91.0)
+    lon = np.zeros_like(lat)
+    distance = geo.haversine(lon, lat, lon + 180.0, -lat)
+    np.testing.assert_allclose(distance, np.pi * constants.radius_earth)
+
+
 def test_forward_azimuth(geod: pyproj.Geod, rand_geo_data: dict[str, np.ndarray]):
     """Check that `geo.forward_azimuth` agrees with `pyproj` implementation."""
     # pyproj also returns "back azimuth", which is ignored
